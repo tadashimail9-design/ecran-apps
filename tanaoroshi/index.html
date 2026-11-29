@@ -22,6 +22,7 @@
   .badge { font-size: 13px; padding: 5px 10px; border-radius: 999px; background: #eee; color: #555; white-space: nowrap; }
   .badge.shot { background: #fdeec9; color: #7a5b00; }
   .badge.done { background: #dff3df; color: #256b25; }
+  .viewbtn { font-size: 15px; font-weight: 700; padding: 10px 12px; border-radius: 10px; border: 1.5px solid #5a4632; background: #fff; color: #5a4632; white-space: nowrap; cursor: pointer; }
   #camView { display: none; }
   video, canvas.prev { width: 100%; border-radius: 12px; background: #000; }
   .bigbtn { display: block; width: 100%; font-size: 19px; font-weight: 700; padding: 16px; border: none; border-radius: 14px; background: #5a4632; color: #fff; margin-top: 12px; cursor: pointer; }
@@ -57,9 +58,18 @@
     <img id="preview" class="prev" style="display:none; width:100%; border-radius:12px;">
     <button class="bigbtn" id="shotBtn">📷 撮る</button>
     <button class="bigbtn" id="sendBtn" style="display:none">送って読み取る</button>
+    <button class="bigbtn sub" id="viewSentBtn" style="display:none">送った写真を見る</button>
     <button class="bigbtn sub" id="retakeBtn" style="display:none">撮り直す</button>
     <button class="bigbtn sub" id="backBtn">一覧にもどる</button>
     <div class="msg" id="camMsg"></div>
+  </div>
+
+  <div id="photoView" style="display:none">
+    <div class="msg" id="photoTitle"></div>
+    <img id="photoImg" style="width:100%; border-radius:12px; background:#ddd;">
+    <button class="bigbtn" id="photoRetakeBtn">撮り直す</button>
+    <button class="bigbtn sub" id="photoBackBtn">一覧にもどる</button>
+    <div class="msg" id="photoMsg"></div>
   </div>
 </main>
 <script>
@@ -101,6 +111,12 @@ function loadList() {
         var div = document.createElement('div');
         div.className = 'card';
         div.innerHTML = '<div class="v">' + p.vendor + ' <small>' + p.pages + 'ページ中の' + p.page + 'ページ目 ／ ' + p.count + '品目</small></div>' + badge;
+        if (s) {
+          var vb = document.createElement('button');
+          vb.className = 'viewbtn'; vb.textContent = '写真を見る';
+          vb.onclick = function (ev) { ev.stopPropagation(); openPhoto(p); };
+          div.appendChild(vb);
+        }
         div.onclick = function () { openCam(p); };
         list.appendChild(div);
       });
@@ -115,6 +131,7 @@ function openCam(p) {
   document.getElementById('camMsg').textContent = '';
   document.getElementById('preview').style.display = 'none';
   document.getElementById('sendBtn').style.display = 'none';
+  document.getElementById('viewSentBtn').style.display = 'none';
   document.getElementById('retakeBtn').style.display = 'none';
   document.getElementById('shotBtn').style.display = 'block';
   var video = document.getElementById('video');
@@ -157,11 +174,37 @@ document.getElementById('sendBtn').onclick = function () {
   api({ action: 'uploadPhoto', ym: ymCode(), store: STORE, vendor: cur.vendor, page: cur.page, image: b64 })
     .then(function (up) {
       stopCam();
-      msg.textContent = '受け付けました。読み取りは自動で進みます。このまま次のページへどうぞ。';
+      msg.textContent = '受け付けました。読み取りは自動で進みます。写真がちゃんと撮れているか、「送った写真を見る」で確認できます。';
       btn.style.display = 'none';
       document.getElementById('retakeBtn').style.display = 'none';
+      document.getElementById('viewSentBtn').style.display = 'block';
     })
     .catch(function (e) { msg.innerHTML = '<span class="err">うまくいきませんでした：' + e.message + '</span>'; btn.disabled = false; });
+};
+document.getElementById('viewSentBtn').onclick = function () { openPhoto(cur); };
+
+function openPhoto(p) {
+  cur = p;
+  stopCam();
+  document.getElementById('listView').style.display = 'none';
+  document.getElementById('camView').style.display = 'none';
+  document.getElementById('photoView').style.display = 'block';
+  document.getElementById('photoTitle').textContent = p.vendor + '（' + p.pages + 'ページ中の' + p.page + 'ページ目）の写真です。文字が読めるか確認してください。';
+  var img = document.getElementById('photoImg'), msg = document.getElementById('photoMsg');
+  img.removeAttribute('src'); msg.textContent = '読み込み中…';
+  api({ action: 'getPhoto', pageId: p.pageId })
+    .then(function (r) { img.src = 'data:image/jpeg;base64,' + r.image; msg.textContent = ''; })
+    .catch(function (e) { msg.innerHTML = '<span class="err">写真を読み込めませんでした：' + e.message + '</span>'; });
+  window.scrollTo(0, 0);
+}
+document.getElementById('photoBackBtn').onclick = function () {
+  document.getElementById('photoView').style.display = 'none';
+  document.getElementById('listView').style.display = 'block';
+  loadList();
+};
+document.getElementById('photoRetakeBtn').onclick = function () {
+  document.getElementById('photoView').style.display = 'none';
+  openCam(cur);
 };
 
 loadList();
