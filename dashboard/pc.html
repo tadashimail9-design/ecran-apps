@@ -119,6 +119,7 @@ td.bad{background:var(--badbg);color:var(--bad);font-weight:700}
     var h = '<div class="card"><h2>AI診断</h2>';
     if (W.diagnosis && W.diagnosis.overall) {
       h += '<div class="diag">' + String(W.diagnosis.overall).replace(/</g, '&lt;') + '</div>';
+      if (W.diagnosis.needs && W.diagnosis.needs.length) h += '<div class="memo">AIからの要望データ：' + W.diagnosis.needs.map(function (n) { return String(n).replace(/</g, '&lt;'); }).join('／') + '</div>';
       h += '<div class="memo">作成：' + (W.diagnosis.generatedAt || '') + '　項目ごとの詳しい診断は、各店の表の下にあります。</div>';
       h += '<button id="diagBtn">診断を更新する</button>';
     } else {
