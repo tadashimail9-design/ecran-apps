@@ -33,6 +33,8 @@
   tr.lo td { background: #eef4fb; }
   .judge { font-weight: 700; }
   .big { font-size: 22px; font-weight: 700; }
+  .thumb { width: 150px; height: 200px; object-fit: cover; border-radius: 8px; border: 2px solid #ddd; cursor: pointer; background: #eee; }
+  .thumb.sel { border-color: #5a4632; }
 </style>
 </head>
 <body>
@@ -49,6 +51,15 @@
       </div>
       <div id="statusBox" class="msg">読み込み中…</div>
       <div id="vendorBox" class="msg"></div>
+      <div id="photoBox" style="display:none; margin-top:14px; border-top:1px solid #eee; padding-top:12px;">
+        <div style="display:flex; align-items:center; gap:10px;">
+          <b id="photoTitle" style="font-size:16px;"></b>
+          <button class="small sub" id="photoClose">閉じる</button>
+        </div>
+        <div class="msg" id="photoMsg"></div>
+        <div id="photoThumbs" style="display:flex; gap:8px; flex-wrap:wrap;"></div>
+        <img id="photoLarge" style="display:none; width:100%; margin-top:10px; border-radius:8px;">
+      </div>
       <div style="margin-top:8px;">
         <button id="finKan">神辺店を確定する</button>
         <button id="finKin">木之庄店を確定する</button>
@@ -138,6 +149,7 @@ function statLine(name, s) {
 }
 function loadStatus() {
   document.getElementById('ymLabel').textContent = ymStr();
+  document.getElementById('photoBox').style.display = 'none';
   var box = document.getElementById('statusBox');
   api({ action: 'getMonthStatus', ym: ymCode() })
     .then(function (r) { box.innerHTML = statLine('神辺店', r.kannabe) + statLine('木之庄店', r.kinoshou); })
@@ -152,6 +164,7 @@ function vendorTable(name, store, list) {
     var btn = '';
     if (v.noStock) btn = '<button class="small sub" onclick="unmarkNoStock(\'' + store + '\', this)" data-v="' + esc(v.vendor) + '">在庫なしを取り消す</button>';
     else if (v.state !== '完了') btn = '<button class="small sub" onclick="markNoStock(\'' + store + '\', this)" data-v="' + esc(v.vendor) + '">在庫なしにする</button>';
+    if (v.shot > 0) btn += ' <button class="small sub" onclick="openAdminPhotos(\'' + store + '\', this)" data-v="' + esc(v.vendor) + '">写真を見る</button>';
     return '<tr><td>' + esc(v.vendor) + '</td><td><b>' + esc(v.state) + '</b></td>' +
       '<td>撮影 ' + v.shot + '/' + v.pages + '・読取 ' + v.read + '</td>' +
       '<td>' + (v.review + v.drop > 0 ? '確認待ち ' + (v.review + v.drop) + '件' : '') + '</td>' +
@@ -160,6 +173,47 @@ function vendorTable(name, store, list) {
   return '<div style="margin-top:12px;"><b style="font-size:16px;">' + name + '　業者ごとの状態</b>' +
     '<table><thead><tr><th>業者</th><th>状態</th><th>ページ</th><th></th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>';
 }
+var adminPhotoUrls = {};
+function openAdminPhotos(store, btn) {
+  var vendor = btn.getAttribute('data-v');
+  var storeName = store === 'kinoshou' ? '木之庄店' : '神辺店';
+  var box = document.getElementById('photoBox');
+  box.style.display = 'block';
+  document.getElementById('photoTitle').textContent = storeName + '／' + vendor + ' の写真（' + ymStr() + '）';
+  var msg = document.getElementById('photoMsg'), thumbs = document.getElementById('photoThumbs'), large = document.getElementById('photoLarge');
+  msg.textContent = '読み込み中…'; thumbs.innerHTML = ''; large.style.display = 'none'; adminPhotoUrls = {};
+  Promise.all([api({ action: 'getPages', store: store, ym: ymCode() }), api({ action: 'getReadStatus', store: store, ym: ymCode() })])
+    .then(function (rs) {
+      var st = rs[1].status || {};
+      var pages = rs[0].pages.filter(function (p) { return p.vendor === vendor && st[p.pageId]; });
+      if (!pages.length) { msg.textContent = '撮影済みの写真はありません。'; return; }
+      msg.textContent = '写真は ' + pages.length + ' ページあります。サムネイルを押すと大きく表示します。';
+      var chain = Promise.resolve();
+      pages.forEach(function (p) {
+        var img = document.createElement('img');
+        img.className = 'thumb'; img.alt = p.page + 'ページ目';
+        img.onclick = function () {
+          large.src = adminPhotoUrls[p.pageId] || img.src;
+          large.style.display = 'block';
+          var all = thumbs.querySelectorAll('.thumb');
+          for (var i = 0; i < all.length; i++) all[i].classList.remove('sel');
+          img.classList.add('sel');
+        };
+        thumbs.appendChild(img);
+        chain = chain.then(function () {
+          return api({ action: 'getPhoto', pageId: p.pageId }).then(function (r) {
+            var url = 'data:image/jpeg;base64,' + r.image;
+            adminPhotoUrls[p.pageId] = url; img.src = url;
+          }).catch(function () { img.alt = '読み込めませんでした'; });
+        });
+      });
+      return chain;
+    })
+    .catch(function (e) { msg.innerHTML = '<span class="err">' + esc(e.message) + '</span>'; });
+  box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+document.getElementById('photoClose').onclick = function () { document.getElementById('photoBox').style.display = 'none'; };
+
 function markNoStock(store, btn) {
   var vendor = btn.getAttribute('data-v');
   if (!confirm(vendor + ' を「在庫なし」にしますか？（撮影の催促が止まり、月次締めでも完了扱いになります）')) return;
