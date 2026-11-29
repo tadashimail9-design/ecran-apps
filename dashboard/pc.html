@@ -93,6 +93,27 @@ td.bad{background:var(--badbg);color:var(--bad);font-weight:700}
   function showMsg(t){ var m = document.getElementById('msg'); m.style.display = 'block'; m.textContent = t; }
 
   function diagBox(text){ return text ? '<div class="diag">' + String(text).replace(/</g, '&lt;') + '</div>' : ''; }
+  var DEPT_COLORS = ['#2f6db3','#c0562f','#2f9e44','#9463b3','#d9a404','#0e9594','#b34a71','#6b8e23','#7a6a53','#4a6fa5','#a3a380','#8c564b'];
+  function pieSvg(items, total, title){
+    if (!total) return '';
+    var cx = 75, cy = 75, r = 72, start = -Math.PI / 2, paths = '';
+    items.forEach(function(x, i){
+      if (!x.amt) return;
+      var frac = x.amt / total, ang = frac * Math.PI * 2;
+      var x1 = cx + r * Math.cos(start), y1 = cy + r * Math.sin(start);
+      var end = start + ang;
+      var x2 = cx + r * Math.cos(end), y2 = cy + r * Math.sin(end);
+      var col = x.color || DEPT_COLORS[i % DEPT_COLORS.length];
+      if (frac > 0.995) paths += '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="' + col + '"/>';
+      else paths += '<path d="M' + cx + ',' + cy + ' L' + x1.toFixed(1) + ',' + y1.toFixed(1) + ' A' + r + ',' + r + ' 0 ' + (ang > Math.PI ? 1 : 0) + ' 1 ' + x2.toFixed(1) + ',' + y2.toFixed(1) + ' Z" fill="' + col + '" stroke="var(--card)" stroke-width="1"/>';
+      if (frac >= 0.06) {
+        var mid = start + ang / 2;
+        paths += '<text x="' + (cx + r * 0.62 * Math.cos(mid)).toFixed(1) + '" y="' + (cy + r * 0.62 * Math.sin(mid)).toFixed(1) + '" font-size="10" fill="#fff" text-anchor="middle">' + (Math.round(frac * 1000) / 10) + '%</text>';
+      }
+      start = end;
+    });
+    return '<div style="text-align:center"><svg viewBox="0 0 150 150" style="width:150px;height:150px">' + paths + '</svg><div class="memo" style="margin-top:2px">' + title + '</div></div>';
+  }
   function storeDiag(W, name){ return (W.diagnosis && W.diagnosis.stores && W.diagnosis.stores[name]) || null; }
   function diagTopHtml(W){
     var h = '<div class="card"><h2>AI診断</h2>';
@@ -104,6 +125,7 @@ td.bad{background:var(--badbg);color:var(--bad);font-weight:700}
       h += '<div class="memo">この月の診断はまだありません。ボタン1つで、このページの数字から全体と項目ごとの診断を作ります（30秒ほどかかります）。</div>';
       h += '<button id="diagBtn">AI診断を作成する</button>';
     }
+    h += '<div class="memo">毎朝8時に自動で作り直しています（前月分は翌月7日まで）。上の日付が作成日時です。</div>';
     return h + '</div>';
   }
   function diagnose(btn){
@@ -153,6 +175,7 @@ td.bad{background:var(--badbg);color:var(--bad);font-weight:700}
     if (st.target) h += '<span>月間目標 <b>' + yen(st.target) + '</b></span>';
     if (isCur && st.target) h += '<span>着地 <b>' + Math.round(landing / st.target * 100) + '%</b></span>';
     if (st.prevYear) h += '<span>前年同月 <b>' + yen(st.prevYear) + '</b></span>';
+    if (!isCur && st.prevYear && cumSales) { var yr = Math.round(cumSales / st.prevYear * 1000) / 10; h += '<span>前年比 <b class="' + (yr < 100 ? 'neg' : 'pos') + '">' + yr.toFixed(1) + '%</b></span>'; }
     h += '<span>来客 <b>' + num(cumCust) + '人</b></span></div>';
 
     // 週次サマリ
@@ -213,11 +236,43 @@ td.bad{background:var(--badbg);color:var(--bad);font-weight:700}
     var dm = st.deptMenu;
     if (dm) {
       h += '<h3>部門別売上（税抜）</h3><div class="memo">判断：伸ばす部門・見直す部門を決める材料にします。レジの商品データからの集計で、上の売上表と集計日が1日ずれることがあります。</div>';
-      h += '<table><tr><th>部門</th><th>売上</th><th>構成比</th><th>数量</th></tr>';
+      var hasPrev = !!dm.prevDept;
+      var prevMap = {};
+      if (hasPrev) dm.prevDept.forEach(function(x){ prevMap[x.name] = x; });
+      h += '<table><tr><th>部門</th><th>売上</th><th>構成比</th><th>数量</th>' + (hasPrev ? '<th>昨年売上</th><th>昨年対比</th>' : '') + '</tr>';
+      var qtyTot = 0;
       dm.dept.forEach(function(x){
-        h += '<tr><td>' + x.name.replace(/</g, '&lt;') + '</td><td>' + yen(x.amt) + '</td><td>' + pct1(x.share) + '</td><td>' + num(x.qty) + '</td></tr>';
+        qtyTot += x.qty || 0;
+        h += '<tr><td>' + x.name.replace(/</g, '&lt;') + '</td><td>' + yen(x.amt) + '</td><td>' + pct1(x.share) + '</td><td>' + num(x.qty) + '</td>';
+        if (hasPrev) {
+          var pv = prevMap[x.name];
+          if (pv && pv.amt) { var yy = Math.round(x.amt / pv.amt * 1000) / 10; h += '<td>' + yen(pv.amt) + '</td><td class="' + (yy < 100 ? 'neg' : 'pos') + '">' + yy.toFixed(1) + '%</td>'; }
+          else h += '<td>―</td><td>―</td>';
+        }
+        h += '</tr>';
       });
-      h += '<tr class="tot"><td>合計</td><td>' + yen(dm.deptTotal) + '</td><td></td><td></td></tr></table>';
+      if (hasPrev) Object.keys(prevMap).forEach(function(nm){
+        if (dm.dept.some(function(x){ return x.name === nm; })) return;
+        h += '<tr><td>' + nm.replace(/</g, '&lt;') + '</td><td>―</td><td>―</td><td>―</td><td>' + yen(prevMap[nm].amt) + '</td><td class="neg">0.0%</td></tr>';
+      });
+      h += '<tr class="tot"><td>合計</td><td>' + yen(dm.deptTotal) + '</td><td></td><td>' + num(qtyTot) + '</td>';
+      if (hasPrev && dm.prevDeptTotal) { var ty = Math.round(dm.deptTotal / dm.prevDeptTotal * 1000) / 10; h += '<td>' + yen(dm.prevDeptTotal) + '</td><td class="' + (ty < 100 ? 'neg' : 'pos') + '">' + ty.toFixed(1) + '%</td>'; }
+      h += '</tr></table>';
+      if (hasPrev) {
+        if (isCur) h += '<div class="memo">当月は途中経過で、昨年は全月の数字です。構成比の円グラフは途中でも比べられます。</div>';
+        var union = [];
+        dm.dept.forEach(function(x){ union.push(x.name); });
+        dm.prevDept.forEach(function(x){ if (union.indexOf(x.name) < 0) union.push(x.name); });
+        var colorOf = function(nm){ return DEPT_COLORS[union.indexOf(nm) % DEPT_COLORS.length]; };
+        dm.dept.forEach(function(x){ x.color = colorOf(x.name); });
+        dm.prevDept.forEach(function(x){ x.color = colorOf(x.name); });
+        var prevYmL = (Number(ym.slice(0, 4)) - 1) + ym.slice(4);
+        h += '<div style="display:flex;gap:20px;flex-wrap:wrap;align-items:flex-start;margin-top:4px">';
+        h += pieSvg(dm.dept, dm.deptTotal, '今年 ' + ym.replace('-', '年') + '月の構成比');
+        h += pieSvg(dm.prevDept, dm.prevDeptTotal, '昨年 ' + prevYmL.replace('-', '年') + '月の構成比');
+        h += '<div style="font-size:12px;line-height:1.9">' + union.map(function(nm){ return '<span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:' + colorOf(nm) + ';margin-right:6px"></span>' + nm.replace(/</g, '&lt;'); }).join('<br>') + '</div>';
+        h += '</div>';
+      }
 
       var sm = dm.abcSummary;
       h += '<h3>メニューABC分析（税抜・上位40品）</h3><div class="memo">判断：A（累積70%まで）は欠品と品質を守る、B（90%まで）は売り方を工夫、Cは見直し候補にします。全' + dm.abcAll + '品のうち A ' + sm.A.count + '品（売上の' + pct1(sm.A.share) + '）・B ' + sm.B.count + '品（' + pct1(sm.B.share) + '）・C ' + sm.C.count + '品（' + pct1(sm.C.share) + '）です。</div>';
