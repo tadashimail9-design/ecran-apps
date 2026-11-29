@@ -22,6 +22,10 @@ h1{font-size:21px;margin:0 0 2px}
 .card h3{font-size:13px;color:var(--mut);margin:16px 0 6px;font-weight:700}
 .card h3:first-of-type{margin-top:10px}
 .memo{font-size:12px;color:var(--mut);margin:2px 0 8px}
+.diag{background:var(--bg);border-left:3px solid var(--acc);border-radius:8px;padding:8px 10px;font-size:12.5px;line-height:1.7;margin:8px 0 4px;white-space:pre-wrap}
+.diag .dt{font-size:11px;color:var(--mut)}
+#diagTop .card h2{margin-bottom:6px}
+#diagBtn{font-size:13px;padding:6px 12px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
 .kpi{display:flex;gap:18px;flex-wrap:wrap;font-size:13px;margin:6px 0 2px}
 .kpi b{font-size:17px}
 table{border-collapse:collapse;width:100%;font-size:12.5px}
@@ -54,6 +58,7 @@ td.bad{background:var(--badbg);color:var(--bad);font-weight:700}
   </div>
   <div id="msg" style="display:none"></div>
   <div id="main" style="display:none">
+    <div id="diagTop"></div>
     <div class="grid2" id="storeGrid"></div>
     <div id="staffGrid"></div>
     <div class="foot">仕入は伝票AIの確定分（税抜）です。取り込みが進むと増えます。コーヒー流通センターは月報側で扱うため、ここには含みません。仕入割合は「月初めからの累計」で見ます（直近1週間だけでは見ません）。最初の週は伝票の取り込みが少なく、割合がぶれやすい時期です。</div>
@@ -87,6 +92,31 @@ td.bad{background:var(--badbg);color:var(--bad);font-weight:700}
 
   function showMsg(t){ var m = document.getElementById('msg'); m.style.display = 'block'; m.textContent = t; }
 
+  function diagBox(text){ return text ? '<div class="diag">' + String(text).replace(/</g, '&lt;') + '</div>' : ''; }
+  function storeDiag(W, name){ return (W.diagnosis && W.diagnosis.stores && W.diagnosis.stores[name]) || null; }
+  function diagTopHtml(W){
+    var h = '<div class="card"><h2>AI診断</h2>';
+    if (W.diagnosis && W.diagnosis.overall) {
+      h += '<div class="diag">' + String(W.diagnosis.overall).replace(/</g, '&lt;') + '</div>';
+      h += '<div class="memo">作成：' + (W.diagnosis.generatedAt || '') + '　項目ごとの詳しい診断は、各店の表の下にあります。</div>';
+      h += '<button id="diagBtn">診断を更新する</button>';
+    } else {
+      h += '<div class="memo">この月の診断はまだありません。ボタン1つで、このページの数字から全体と項目ごとの診断を作ります（30秒ほどかかります）。</div>';
+      h += '<button id="diagBtn">AI診断を作成する</button>';
+    }
+    return h + '</div>';
+  }
+  function diagnose(btn){
+    btn.disabled = true; btn.textContent = '作成中…（30秒ほどかかります）';
+    fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ token: key, action: 'diagnose', ym: sel.value }) })
+      .then(function(r){ return r.json(); })
+      .then(function(d){
+        if (!d.ok) { showMsg(d.error || '診断を作れませんでした'); btn.disabled = false; btn.textContent = 'AI診断を作成する'; return; }
+        load();
+      })
+      .catch(function(){ showMsg('通信できませんでした。'); btn.disabled = false; });
+  }
+
   function dailyChart(st, ym, dim) {
     var W = 560, H = 170, pb = 20, pt = 14;
     var max = 0;
@@ -118,6 +148,7 @@ td.bad{background:var(--badbg);color:var(--bad);font-weight:700}
     var isCur = ym === (new Date().getFullYear() + '-' + ('0' + (new Date().getMonth() + 1)).slice(-2));
     var landing = elapsed ? Math.round(cumSales / elapsed * dim) : 0;
     var h = '<div class="card"><h2>' + st.name + '</h2>';
+    var dg = storeDiag(W, st.name);
     h += '<div class="kpi"><span>月の累計 <b>' + yen(cumSales) + '</b></span>';
     if (st.target) h += '<span>月間目標 <b>' + yen(st.target) + '</b></span>';
     if (isCur && st.target) h += '<span>着地 <b>' + Math.round(landing / st.target * 100) + '%</b></span>';
@@ -146,6 +177,7 @@ td.bad{background:var(--badbg);color:var(--bad);font-weight:700}
     // 日別グラフ
     h += '<h3>日別</h3><div class="memo">判断：落ちた日が単発か、同じ曜日に続いているかを見る。</div>';
     h += dailyChart(st, ym, dim);
+    if (dg) h += diagBox(dg.sales);
 
     // 業者別・仕入割合（月初めからの累計）
     var base = W.baseline[st.name] || { vendors: {}, totalShare: null };
@@ -176,6 +208,7 @@ td.bad{background:var(--badbg);color:var(--bad);font-weight:700}
     });
     h += cumRow('仕入全体', function(w){ return w.purch || 0; }, base.totalShare, 3);
     h += '</table>';
+    if (dg) h += diagBox(dg.purchase);
 
     var dm = st.deptMenu;
     if (dm) {
@@ -194,6 +227,7 @@ td.bad{background:var(--badbg);color:var(--bad);font-weight:700}
         h += '<tr><td>' + x.cls + '</td><td' + cls + '>' + x.name.replace(/</g, '&lt;') + '</td><td>' + num(x.qty) + '</td><td>' + yen(x.amt) + '</td><td>' + pct1(x.share) + '</td><td>' + pct1(x.cum) + '</td></tr>';
       });
       h += '</table>';
+      if (dg) h += diagBox(dg.menu);
     }
     h += '</div>';
     return h;
@@ -246,7 +280,10 @@ td.bad{background:var(--badbg);color:var(--bad);font-weight:700}
         var tv = bs.dayTotals[ds3];
         h += '<td>' + (tv ? (Math.round(tv * 10) / 10) : '·') + '</td>';
       }
-      h += '<td>' + (Math.round(bs.total * 10) / 10) + '</td></tr></table></div></div>';
+      h += '<td>' + (Math.round(bs.total * 10) / 10) + '</td></tr></table>';
+      var dg2 = storeDiag(W, bs.name);
+      if (dg2) h += diagBox(dg2.labor);
+      h += '</div></div>';
     });
     return h;
   }
@@ -262,6 +299,9 @@ td.bad{background:var(--badbg);color:var(--bad);font-weight:700}
         if (!d.ok) { showMsg(d.error || '読み込めませんでした'); return; }
         var W = d.weekly;
         document.getElementById('sub').textContent = W.ym.replace('-', '年') + '月 ・ 週は暦どおり（第1週＝1〜7日、第4週＝22日〜月末） ・ 基準の平均は ' + ((W.baseline['神辺店'] || {}).months || []).join('〜') + ' の過去6か月';
+        document.getElementById('diagTop').innerHTML = diagTopHtml(W);
+        var db = document.getElementById('diagBtn');
+        if (db) db.addEventListener('click', function(){ diagnose(db); });
         document.getElementById('storeGrid').innerHTML = W.stores.map(function(st){ return storeCard(st, W); }).join('');
         document.getElementById('staffGrid').innerHTML = staffSection(W);
         document.getElementById('main').style.display = 'block';
