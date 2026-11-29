@@ -236,6 +236,39 @@ td.bad{background:var(--badbg);color:var(--bad);font-weight:700}
 
     var dm = st.deptMenu;
     if (dm) {
+      var bd = dm.bands;
+      if (bd) {
+        var bsx = null;
+        if (W.staffHours) W.staffHours.stores.forEach(function(x){ if (x.name === st.name) bsx = x; });
+        var bTot = bd.totals.reduce(function(t, x){ return t + x.amt; }, 0);
+        var cTot = bd.totals.reduce(function(t, x){ return t + x.count; }, 0);
+        var cuTot = bd.totals.reduce(function(t, x){ return t + x.customers; }, 0);
+        h += '<h3>時間帯別売上（税抜）</h3><div class="memo">判断：売上の山と労働時間の山が合っているかを見ます。レジの会計時刻で集計（' + bd.days + '日分）。帯の区切りは労働時間の表とそろえています。</div>';
+        h += '<table><tr><th>時間帯</th><th>売上</th><th>構成比</th><th>会計数</th><th>客数</th>' + (bsx ? '<th>労働時間</th><th>人時売上高</th>' : '') + '</tr>';
+        bd.totals.forEach(function(b, i){
+          h += '<tr><td>' + bd.labels[i] + '</td><td>' + yen(b.amt) + '</td><td>' + (bTot ? pct1(b.amt / bTot * 100) : '—') + '</td><td>' + num(b.count) + '</td><td>' + num(b.customers) + '</td>';
+          if (bsx) {
+            var hrs = (bsx.bandTotals || [])[i] || 0;
+            h += '<td>' + (hrs ? (Math.round(hrs * 10) / 10) + 'h' : '—') + '</td><td>' + (hrs ? yen(b.amt / hrs) : '—') + '</td>';
+          }
+          h += '</tr>';
+        });
+        h += '<tr class="tot"><td>合計</td><td>' + yen(bTot) + '</td><td></td><td>' + num(cTot) + '</td><td>' + num(cuTot) + '</td>';
+        if (bsx) h += '<td>' + (Math.round(bsx.total * 10) / 10) + 'h</td><td>' + (bsx.total ? yen(bTot / bsx.total) : '—') + '</td>';
+        h += '</tr></table>';
+        if (bd.hours && bd.hours.length) {
+          var mx = 0; bd.hours.forEach(function(x){ if (x.amt > mx) mx = x.amt; });
+          var svg2 = '<svg viewBox="0 0 560 96" style="width:100%;height:auto;display:block">';
+          bd.hours.forEach(function(x){
+            var bw2 = 560 / 24;
+            var bh2 = mx ? x.amt / mx * 66 : 0;
+            svg2 += '<rect x="' + (bw2 * x.h + bw2 * 0.18).toFixed(1) + '" y="' + (76 - bh2).toFixed(1) + '" width="' + (bw2 * 0.64).toFixed(1) + '" height="' + bh2.toFixed(1) + '" rx="1" fill="var(--acc)" opacity="0.8"/>';
+            svg2 += '<text x="' + (bw2 * x.h + bw2 / 2).toFixed(1) + '" y="90" font-size="8" text-anchor="middle" fill="var(--mut)">' + x.h + '</text>';
+          });
+          svg2 += '</svg>';
+          h += svg2 + '<div class="memo">1時間ごとの売上（税抜・月の合計）。下の数字は時です。</div>';
+        }
+      }
       h += '<h3>部門別売上（税抜）</h3><div class="memo">判断：伸ばす部門・見直す部門を決める材料にします。レジの商品データからの集計で、上の売上表と集計日が1日ずれることがあります。</div>';
       var hasPrev = !!dm.prevDept;
       var prevMap = {};

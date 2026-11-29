@@ -237,7 +237,7 @@ button.reload{float:right;font-size:12px;padding:5px 12px;border-radius:8px;bord
         [['kan', '神辺店'], ['kino', '木之庄店']].forEach(function(pair){
           var st = H.stores[pair[0]];
           if (!st || !st.hours.length) return;
-          document.getElementById('htitle-' + pair[0]).textContent = '時間帯の売上（' + (dt.getMonth() + 1) + '/' + dt.getDate() + '・税込）';
+          document.getElementById('htitle-' + pair[0]).textContent = '時間帯の売上（' + (dt.getMonth() + 1) + '/' + dt.getDate() + '・税抜）';
           var peak = drawChart('hchart-' + pair[0], st.hours);
           if (peak) document.getElementById('hnote-' + pair[0]).textContent = 'ピークは' + peak.h + '時台 ' + yen(peak.amount) + '（' + peak.customers + '人）・合計 ' + yen(st.total);
           document.getElementById('hwrap-' + pair[0]).style.display = 'block';
