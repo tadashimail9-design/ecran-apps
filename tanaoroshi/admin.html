@@ -36,6 +36,7 @@
   .thumb { width: 150px; height: 200px; object-fit: cover; border-radius: 8px; border: 2px solid #ddd; cursor: pointer; background: #eee; }
   .thumb.sel { border-color: #5a4632; }
   .vtable td.vstate { white-space: nowrap; }
+  a.btnlink { display: inline-block; font-size: 13px; padding: 5px 10px; border-radius: 9px; border: 1px solid #5a4632; background: #fff; color: #5a4632; text-decoration: none; }
   .closebtns { display: flex; gap: 8px; flex-wrap: wrap; }
   @media (max-width: 640px) {
     .vtable thead { display: none; }
@@ -44,7 +45,7 @@
     .vtable td { border-bottom: none; padding: 3px 6px; }
     .vtable td:empty { display: none; }
     .vtable td.vname { font-size: 16px; font-weight: 700; }
-    .vtable td.rowbtns { white-space: normal; padding-top: 6px; }
+    .vtable td.rowbtns { white-space: normal; padding-top: 6px; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
     .closebtns button { flex: 1 1 100%; padding: 13px 16px; }
   }
 </style>
@@ -189,6 +190,7 @@ function vendorTable(name, store, list) {
     if (v.noStock) btn = '<button class="small sub" onclick="unmarkNoStock(\'' + store + '\', this)" data-v="' + esc(v.vendor) + '">在庫なしを取り消す</button>';
     else if (v.state !== '完了') btn = '<button class="small sub" onclick="markNoStock(\'' + store + '\', this)" data-v="' + esc(v.vendor) + '">在庫なしにする</button>';
     if (v.shot > 0) btn += ' <button class="small sub" onclick="openAdminPhotos(\'' + store + '\', this)" data-v="' + esc(v.vendor) + '">写真を見る</button>';
+    if (v.review + v.drop > 0) btn += ' <a class="btnlink" href="confirm.html?store=' + store + '" target="_blank">確認ページ</a>';
     return '<tr><td class="vname">' + esc(v.vendor) + '</td><td class="vstate"><b>' + esc(v.state) + '</b></td>' +
       '<td>撮影 ' + v.shot + '/' + v.pages + '・読取 ' + v.read + '</td>' +
       '<td>' + (v.review + v.drop > 0 ? '確認待ち ' + (v.review + v.drop) + '件' : '') + '</td>' +
