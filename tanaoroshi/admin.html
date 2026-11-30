@@ -61,6 +61,10 @@
         <button class="sub" id="nextM">翌月 ▶</button>
         <button id="reloadStatus">状態を更新</button>
       </div>
+      <select id="closeStoreSel" style="font-size:17px; padding:10px; width:100%; margin-bottom:6px;">
+        <option value="kannabe">神辺店</option>
+        <option value="kinoshou">木之庄店</option>
+      </select>
       <div id="statusBox" class="msg">読み込み中…</div>
       <div id="vendorBox" class="msg"></div>
       <div id="photoBox" style="display:none; margin-top:14px; border-top:1px solid #eee; padding-top:12px;">
@@ -73,8 +77,7 @@
         <img id="photoLarge" style="display:none; width:100%; margin-top:10px; border-radius:8px;">
       </div>
       <div class="closebtns" style="margin-top:8px;">
-        <button id="finKan">神辺店を確定する</button>
-        <button id="finKin">木之庄店を確定する</button>
+        <button id="finBtn">神辺店を確定する</button>
         <button id="makeCsv">弥生CSVを作る（両店）</button>
       </div>
       <div class="msg" id="closeMsg"></div>
@@ -159,18 +162,27 @@ function statLine(name, s) {
     '<span class="stat">確定 <b>' + s.done + '</b>件</span>' +
     '<span class="stat">金額（税抜）<b>' + (s.amount || 0).toLocaleString('ja-JP') + '</b>円</span></div>';
 }
+var lastStatusData = null, lastVendorData = null;
+function closeStoreName_() { return document.getElementById('closeStoreSel').value === 'kinoshou' ? '木之庄店' : '神辺店'; }
+function renderClose() {
+  var sel = document.getElementById('closeStoreSel').value, name = closeStoreName_();
+  if (lastStatusData) document.getElementById('statusBox').innerHTML = statLine(name, lastStatusData[sel]);
+  if (lastVendorData) document.getElementById('vendorBox').innerHTML = vendorTable(name, sel, lastVendorData[sel]);
+  document.getElementById('finBtn').textContent = name + 'を確定する';
+}
 function loadStatus() {
   document.getElementById('ymLabel').textContent = ymStr();
   document.getElementById('photoBox').style.display = 'none';
   var box = document.getElementById('statusBox');
   api({ action: 'getMonthStatus', ym: ymCode() })
-    .then(function (r) { box.innerHTML = statLine('神辺店', r.kannabe) + statLine('木之庄店', r.kinoshou); })
+    .then(function (r) { lastStatusData = r; renderClose(); })
     .catch(function (e) { box.innerHTML = '<span class="err">' + esc(e.message) + '</span>'; });
   var vbox = document.getElementById('vendorBox');
   api({ action: 'getVendorStatus', ym: ymCode() })
-    .then(function (r) { vbox.innerHTML = vendorTable('神辺店', 'kannabe', r.kannabe) + vendorTable('木之庄店', 'kinoshou', r.kinoshou); })
+    .then(function (r) { lastVendorData = r; renderClose(); })
     .catch(function (e) { vbox.innerHTML = '<span class="err">' + esc(e.message) + '</span>'; });
 }
+document.getElementById('closeStoreSel').onchange = renderClose;
 function vendorTable(name, store, list) {
   var rows = list.map(function (v) {
     var btn = '';
@@ -252,8 +264,10 @@ function closeAction(action, store, label) {
     loadStatus();
   }).catch(function (e) { msg.innerHTML = '<span class="err">' + esc(e.message) + '</span>'; });
 }
-document.getElementById('finKan').onclick = function () { closeAction('finalizeMonth', 'kannabe', '神辺店の確定'); };
-document.getElementById('finKin').onclick = function () { closeAction('finalizeMonth', 'kinoshou', '木之庄店の確定'); };
+document.getElementById('finBtn').onclick = function () {
+  var sel = document.getElementById('closeStoreSel').value;
+  closeAction('finalizeMonth', sel, closeStoreName_() + 'の確定');
+};
 document.getElementById('makeCsv').onclick = function () { closeAction('makeCsv', null, '弥生CSVの作成'); };
 
 function curStore() { return document.getElementById('storeSel').value; }
