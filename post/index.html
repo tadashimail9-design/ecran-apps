@@ -39,8 +39,8 @@
   <div id="homeView">
     <div class="msg">店に届いた紙や、提出するものを写真で送る場所です。
 
-・フジグランからの連絡事項
-・業者からの見積書・値上げのお知らせ
+<span id="fujiLine">・フジグランからの連絡事項
+</span>・業者からの見積書・値上げのお知らせ
 ・報告書、会議資料などの提出物
 ・体調管理表、店舗管理報告書などの定期的な提出物
 
@@ -68,6 +68,7 @@ var qs = new URLSearchParams(location.search);
 var STORE = qs.get('store') === 'kinoshou' ? 'kinoshou' : 'kannabe';
 var STORE_NAME = STORE === 'kinoshou' ? '喫茶グリル エクラン 木之庄店' : 'カフェ エクラン 神辺店';
 document.getElementById('storeName').textContent = STORE_NAME;
+if (STORE === 'kinoshou') document.getElementById('fujiLine').style.display = 'none';
 
 var stream = null, photoData = null, sentCount = 0;
 
