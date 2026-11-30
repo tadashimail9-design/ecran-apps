@@ -25,6 +25,10 @@
   .viewbtn { font-size: 15px; font-weight: 700; padding: 10px 12px; border-radius: 10px; border: 1.5px solid #5a4632; background: #fff; color: #5a4632; white-space: nowrap; cursor: pointer; }
   #camView { display: none; }
   video, canvas.prev { width: 100%; border-radius: 12px; background: #000; }
+  video { max-height: 52vh; object-fit: cover; }
+  #preview { max-height: 52vh; object-fit: contain; background: #ddd; }
+  #photoImg { max-height: 62vh; object-fit: contain; }
+  .actions { position: -webkit-sticky; position: sticky; bottom: 0; background: #f4f1ea; padding-top: 4px; padding-bottom: 10px; z-index: 5; }
   .bigbtn { display: block; width: 100%; font-size: 19px; font-weight: 700; padding: 16px; border: none; border-radius: 14px; background: #5a4632; color: #fff; margin-top: 12px; cursor: pointer; }
   .bigbtn.sub { background: #fff; color: #5a4632; border: 1.5px solid #5a4632; }
   .bigbtn:disabled { opacity: .5; }
@@ -56,19 +60,23 @@
     <video id="video" playsinline autoplay muted></video>
     <canvas id="canvas" style="display:none"></canvas>
     <img id="preview" class="prev" style="display:none; width:100%; border-radius:12px;">
+    <div class="actions">
     <button class="bigbtn" id="shotBtn">📷 撮る</button>
     <button class="bigbtn" id="sendBtn" style="display:none">送って読み取る</button>
     <button class="bigbtn sub" id="viewSentBtn" style="display:none">送った写真を見る</button>
     <button class="bigbtn sub" id="retakeBtn" style="display:none">撮り直す</button>
     <button class="bigbtn sub" id="backBtn">一覧にもどる</button>
+    </div>
     <div class="msg" id="camMsg"></div>
   </div>
 
   <div id="photoView" style="display:none">
     <div class="msg" id="photoTitle"></div>
     <img id="photoImg" style="width:100%; border-radius:12px; background:#ddd;">
+    <div class="actions">
     <button class="bigbtn" id="photoRetakeBtn">撮り直す</button>
     <button class="bigbtn sub" id="photoBackBtn">一覧にもどる</button>
+    </div>
     <div class="msg" id="photoMsg"></div>
   </div>
 </main>
@@ -130,7 +138,8 @@ function openCam(p) {
   document.getElementById('camTitle').textContent = p.vendor + '（' + p.pages + 'ページ中の' + p.page + 'ページ目）を撮ってください。ページ全体が入るように。';
   document.getElementById('camMsg').textContent = '';
   document.getElementById('preview').style.display = 'none';
-  document.getElementById('sendBtn').style.display = 'none';
+  var sb0 = document.getElementById('sendBtn');
+  sb0.style.display = 'none'; sb0.disabled = false;
   document.getElementById('viewSentBtn').style.display = 'none';
   document.getElementById('retakeBtn').style.display = 'none';
   document.getElementById('shotBtn').style.display = 'block';
@@ -157,7 +166,8 @@ document.getElementById('shotBtn').onclick = function () {
   prev.src = photoData; prev.style.display = 'block';
   video.style.display = 'none';
   document.getElementById('shotBtn').style.display = 'none';
-  document.getElementById('sendBtn').style.display = 'block';
+  var sb1 = document.getElementById('sendBtn');
+  sb1.style.display = 'block'; sb1.disabled = false;
   document.getElementById('retakeBtn').style.display = 'block';
 };
 document.getElementById('retakeBtn').onclick = function () { openCam(cur); };
