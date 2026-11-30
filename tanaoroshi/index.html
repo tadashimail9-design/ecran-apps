@@ -57,7 +57,7 @@
       <button id="nextM">翌月 ▶</button>
     </div>
     <div class="msg" id="listMsg">読み込み中…</div>
-    <button class="bigbtn sub" id="reportBtn" style="width:100%; margin-bottom:12px;">店舗管理報告書を撮る</button>
+    <button class="bigbtn sub" id="reportBtn" style="width:100%; margin-bottom:12px;">月末の用紙を撮る（報告書・温度チェック・体調管理）</button>
     <div id="pageList"></div>
     <div class="links"><a href="confirm.html" id="confirmLink">確認ページを開く（直すところがある時）</a></div>
   </div>
@@ -209,7 +209,7 @@ function openReportCam() {
   document.getElementById('listView').style.display = 'none';
   document.getElementById('camView').style.display = 'block';
   document.getElementById('headBackBtn').style.display = 'block';
-  document.getElementById('camTitle').textContent = '店舗管理報告書を撮ってください。ページ全体が入るように。複数ページある場合は、1枚送ってから「次のページを撮る」で続けて撮れます。';
+  document.getElementById('camTitle').textContent = '月末の用紙（店舗管理報告書・温度チェック表・体調管理表）を撮ってください。ページ全体が入るように。用紙ごとに分けて送ってください（複数ページある場合は、1枚送ってから「次のページを撮る」で続けて撮れます）。';
   document.getElementById('camMsg').textContent = '';
   document.getElementById('preview').style.display = 'none';
   var sb0 = document.getElementById('sendBtn');
@@ -287,7 +287,7 @@ document.getElementById('sendBtn').onclick = function () {
     .then(function (up) {
       if (camMode === 'report') {
         reportCount++;
-        msg.textContent = '報告書を受け付けました（' + reportCount + '枚目）。次のページがあれば「次のページを撮る」、なければ上の「一覧へ」で終わってください。';
+        msg.textContent = '用紙を受け付けました（' + reportCount + '枚目）。次のページがあれば「次のページを撮る」、なければ上の「一覧へ」で終わってください。';
         btn.style.display = 'none';
         document.getElementById('retakeBtn').style.display = 'none';
         var nb2 = document.getElementById('nextPageBtn');
