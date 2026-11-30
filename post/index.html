@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="提出ポスト">
+<title>提出ポスト | エクラン</title>
+<link rel="icon" href="./icon.png">
+<link rel="apple-touch-icon" href="./icon.png">
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; font-family: -apple-system, "Hiragino Sans", sans-serif; background: #f7f0e8; color: #222; }
+  header { background: #a33327; color: #fff; padding: 14px 16px; display: flex; align-items: center; gap: 10px; }
+  header .t { font-size: 20px; font-weight: 700; }
+  header .s { font-size: 13px; opacity: .85; margin-top: 2px; }
+  #headBackBtn { margin-left: auto; font-size: 15px; font-weight: 700; padding: 9px 14px; border-radius: 10px; border: 1.5px solid #fff; background: transparent; color: #fff; white-space: nowrap; cursor: pointer; }
+  main { padding: 14px 14px 40px; max-width: 760px; margin: 0 auto; }
+  #camView { display: none; }
+  video { width: 100%; border-radius: 12px; background: #000; height: 76vh; object-fit: cover; }
+  #preview { width: 100%; border-radius: 12px; max-height: 74vh; object-fit: contain; background: #ddd; }
+  .actions { position: -webkit-sticky; position: sticky; bottom: 0; background: #f7f0e8; padding-top: 4px; padding-bottom: 10px; z-index: 5; }
+  .bigbtn { display: block; width: 100%; font-size: 19px; font-weight: 700; padding: 16px; border: none; border-radius: 14px; background: #a33327; color: #fff; margin-top: 12px; cursor: pointer; }
+  .bigbtn.sub { background: #fff; color: #a33327; border: 1.5px solid #a33327; }
+  .bigbtn:disabled { opacity: .5; }
+  .msg { font-size: 16px; line-height: 1.7; padding: 12px 4px; white-space: pre-wrap; }
+  .err { color: #b3261e; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <div class="t">提出ポスト</div>
+    <div class="s" id="storeName"></div>
+  </div>
+  <button id="headBackBtn" style="display:none">もどる</button>
+</header>
+<main>
+  <div id="homeView">
+    <div class="msg">店に届いた紙や、提出するものを写真で送る場所です。
+
+・フジグランからの連絡事項
+・業者からの見積書・値上げのお知らせ
+・報告書、会議資料などの提出物
+・体調管理表、店舗管理報告書などの定期的な提出物
+
+紙を撮って送るだけです。送った内容は事務所と社長に届きます。</div>
+    <button class="bigbtn" id="startBtn">📷 写真を撮って送る</button>
+  </div>
+
+  <div id="camView">
+    <div class="msg" id="camTitle">ページ全体が入るように撮ってください。用紙ごとに分けて送ってください（複数ページある場合は、1枚送ってから「次のページを撮る」で続けて撮れます）。</div>
+    <video id="video" playsinline autoplay muted></video>
+    <canvas id="canvas" style="display:none"></canvas>
+    <img id="preview" style="display:none">
+    <div class="actions">
+    <button class="bigbtn" id="shotBtn">📷 撮る</button>
+    <button class="bigbtn" id="sendBtn" style="display:none">送る</button>
+    <button class="bigbtn" id="nextPageBtn" style="display:none">次のページを撮る</button>
+    <button class="bigbtn sub" id="retakeBtn" style="display:none">撮り直す</button>
+    </div>
+    <div class="msg" id="camMsg"></div>
+  </div>
+</main>
+<script>
+var EXEC_URL = 'https://script.google.com/macros/s/AKfycbzUSSRnDGATrsbjzsiG8hEH20wiD2HzKtlN2CUwOMYEtDUsUadd0Hl3q1Daxrq14ZKSng/exec';
+var qs = new URLSearchParams(location.search);
+var STORE = qs.get('store') === 'kinoshou' ? 'kinoshou' : 'kannabe';
+var STORE_NAME = STORE === 'kinoshou' ? '喫茶グリル エクラン 木之庄店' : 'カフェ エクラン 神辺店';
+document.getElementById('storeName').textContent = STORE_NAME;
+
+var stream = null, photoData = null, sentCount = 0;
+
+function ymCode() { var n = new Date(); return String(n.getFullYear()) + ('0' + (n.getMonth() + 1)).slice(-2); }
+function api(body) {
+  return fetch(EXEC_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(body) })
+    .then(function (r) { return r.json(); })
+    .then(function (j) { if (!j.ok) throw new Error(j.error || 'エラー'); return j; });
+}
+function startCam_() {
+  var video = document.getElementById('video');
+  video.style.display = 'block';
+  if (stream && video.srcObject) return;
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    document.getElementById('camMsg').innerHTML = '<span class="err">この端末ではカメラが使えません</span>'; return;
+  }
+  var cmsg = document.getElementById('camMsg');
+  navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1080 }, height: { ideal: 1440 } }, audio: false })
+    .then(function (s) { stream = s; video.srcObject = s; })
+    .catch(function () {
+      navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false })
+        .then(function (s) { stream = s; video.srcObject = s; })
+        .catch(function (e) { cmsg.innerHTML = '<span class="err">カメラを起動できませんでした：' + e.message + '</span>'; });
+    });
+}
+function stopCam() { if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; } }
+function backToCam_() {
+  photoData = null;
+  document.getElementById('preview').style.display = 'none';
+  document.getElementById('video').style.display = 'block';
+  document.getElementById('shotBtn').style.display = 'block';
+  document.getElementById('sendBtn').style.display = 'none';
+  document.getElementById('nextPageBtn').style.display = 'none';
+  document.getElementById('retakeBtn').style.display = 'none';
+  document.getElementById('camMsg').textContent = '';
+}
+
+document.getElementById('startBtn').onclick = function () {
+  sentCount = 0;
+  document.getElementById('homeView').style.display = 'none';
+  document.getElementById('camView').style.display = 'block';
+  document.getElementById('headBackBtn').style.display = 'block';
+  backToCam_();
+  startCam_();
+};
+document.getElementById('headBackBtn').onclick = function () {
+  stopCam();
+  document.getElementById('camView').style.display = 'none';
+  document.getElementById('homeView').style.display = 'block';
+  this.style.display = 'none';
+};
+document.getElementById('shotBtn').onclick = function () {
+  var video = document.getElementById('video'), canvas = document.getElementById('canvas');
+  var w = video.videoWidth, h = video.videoHeight;
+  if (!w) return;
+  var scale = Math.min(1, 2000 / Math.max(w, h));
+  canvas.width = Math.round(w * scale); canvas.height = Math.round(h * scale);
+  canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+  photoData = canvas.toDataURL('image/jpeg', 0.85);
+  var prev = document.getElementById('preview');
+  prev.src = photoData; prev.style.display = 'block';
+  video.style.display = 'none';
+  document.getElementById('shotBtn').style.display = 'none';
+  var sb = document.getElementById('sendBtn');
+  sb.style.display = 'block'; sb.disabled = false; sb.textContent = '送る';
+  document.getElementById('retakeBtn').style.display = 'block';
+};
+document.getElementById('retakeBtn').onclick = function () { backToCam_(); };
+document.getElementById('nextPageBtn').onclick = function () { backToCam_(); };
+document.getElementById('sendBtn').onclick = function () {
+  var btn = this, msg = document.getElementById('camMsg');
+  btn.disabled = true; btn.textContent = '送信中…'; msg.textContent = '送っています…';
+  api({ action: 'uploadReport', ym: ymCode(), store: STORE, image: photoData.split(',')[1] })
+    .then(function () {
+      sentCount++;
+      msg.textContent = '受け付けました（' + sentCount + '枚目）。次のページがあれば「次のページを撮る」、なければ上の「もどる」で終わってください。';
+      btn.style.display = 'none';
+      document.getElementById('retakeBtn').style.display = 'none';
+      document.getElementById('nextPageBtn').style.display = 'block';
+    })
+    .catch(function (e) { msg.innerHTML = '<span class="err">うまくいきませんでした：' + e.message + '</span>'; btn.disabled = false; btn.textContent = '送る'; });
+};
+</script>
+</body>
+</html>

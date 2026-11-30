@@ -57,8 +57,6 @@
       <button id="nextM">翌月 ▶</button>
     </div>
     <div class="msg" id="listMsg">読み込み中…</div>
-    <button class="bigbtn sub" id="reportBtn" style="width:100%;">報告・連絡を写真で送る</button>
-    <div class="msg" style="margin:4px 0 12px;">月末の用紙（店舗管理報告書・温度チェック表・体調管理表）も、店に届いた見積書・お知らせ・フジグランからの連絡も、このボタンから送ってください。</div>
     <div id="pageList"></div>
     <div class="links"><a href="confirm.html" id="confirmLink">確認ページを開く（直すところがある時）</a></div>
   </div>
@@ -255,7 +253,6 @@ document.getElementById('shotBtn').onclick = function () {
   sb1.style.display = 'block'; sb1.disabled = false; sb1.textContent = camMode === 'report' ? '送る' : '送って読み取る';
   document.getElementById('retakeBtn').style.display = 'block';
 };
-document.getElementById('reportBtn').onclick = function () { openReportCam(); };
 document.getElementById('retakeBtn').onclick = function () {
   if (camMode === 'report') { // 報告書モードの撮り直しはカメラ表示に戻すだけ
     photoData = null;
