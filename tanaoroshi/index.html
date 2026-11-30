@@ -57,6 +57,7 @@
       <button id="nextM">翌月 ▶</button>
     </div>
     <div class="msg" id="listMsg">読み込み中…</div>
+    <button class="bigbtn sub" id="reportBtn" style="width:100%; margin-bottom:12px;">店舗管理報告書を撮る</button>
     <div id="pageList"></div>
     <div class="links"><a href="confirm.html" id="confirmLink">確認ページを開く（直すところがある時）</a></div>
   </div>
@@ -184,7 +185,9 @@ function loadList() {
       if (!cached) document.getElementById('listMsg').innerHTML = '<span class="err">読み込めませんでした：' + e.message + '</span>';
     });
 }
+var camMode = 'page', reportCount = 0;
 function openCam(p) {
+  camMode = 'page';
   cur = p; photoData = null;
   document.getElementById('listView').style.display = 'none';
   document.getElementById('camView').style.display = 'block';
@@ -198,6 +201,26 @@ function openCam(p) {
   document.getElementById('nextPageBtn').style.display = 'none';
   document.getElementById('retakeBtn').style.display = 'none';
   document.getElementById('shotBtn').style.display = 'block';
+  startCam_();
+}
+function openReportCam() {
+  camMode = 'report'; reportCount = 0;
+  cur = null; photoData = null;
+  document.getElementById('listView').style.display = 'none';
+  document.getElementById('camView').style.display = 'block';
+  document.getElementById('headBackBtn').style.display = 'block';
+  document.getElementById('camTitle').textContent = '店舗管理報告書を撮ってください。ページ全体が入るように。複数ページある場合は、1枚送ってから「次のページを撮る」で続けて撮れます。';
+  document.getElementById('camMsg').textContent = '';
+  document.getElementById('preview').style.display = 'none';
+  var sb0 = document.getElementById('sendBtn');
+  sb0.style.display = 'none'; sb0.disabled = false; sb0.textContent = '送る';
+  document.getElementById('viewSentBtn').style.display = 'none';
+  document.getElementById('nextPageBtn').style.display = 'none';
+  document.getElementById('retakeBtn').style.display = 'none';
+  document.getElementById('shotBtn').style.display = 'block';
+  startCam_();
+}
+function startCam_() {
   var video = document.getElementById('video');
   video.style.display = 'block';
   if (stream && video.srcObject) return; // カメラ起動済みなら使い回す（撮り直しのたびに起動し直さない）
@@ -228,10 +251,23 @@ document.getElementById('shotBtn').onclick = function () {
   video.style.display = 'none';
   document.getElementById('shotBtn').style.display = 'none';
   var sb1 = document.getElementById('sendBtn');
-  sb1.style.display = 'block'; sb1.disabled = false; sb1.textContent = '送って読み取る';
+  sb1.style.display = 'block'; sb1.disabled = false; sb1.textContent = camMode === 'report' ? '送る' : '送って読み取る';
   document.getElementById('retakeBtn').style.display = 'block';
 };
-document.getElementById('retakeBtn').onclick = function () { openCam(cur); };
+document.getElementById('reportBtn').onclick = function () { openReportCam(); };
+document.getElementById('retakeBtn').onclick = function () {
+  if (camMode === 'report') { // 報告書モードの撮り直しはカメラ表示に戻すだけ
+    photoData = null;
+    document.getElementById('preview').style.display = 'none';
+    document.getElementById('video').style.display = 'block';
+    document.getElementById('shotBtn').style.display = 'block';
+    document.getElementById('sendBtn').style.display = 'none';
+    document.getElementById('retakeBtn').style.display = 'none';
+    document.getElementById('camMsg').textContent = '';
+    return;
+  }
+  openCam(cur);
+};
 document.getElementById('headBackBtn').onclick = function () {
   stopCam();
   document.getElementById('camView').style.display = 'none';
@@ -244,8 +280,21 @@ document.getElementById('sendBtn').onclick = function () {
   var btn = this, msg = document.getElementById('camMsg');
   btn.disabled = true; btn.textContent = '送信中…'; msg.textContent = '送っています…';
   var b64 = photoData.split(',')[1];
-  api({ action: 'uploadPhoto', ym: ymCode(), store: STORE, vendor: cur.vendor, page: cur.page, image: b64 })
+  var req = camMode === 'report'
+    ? { action: 'uploadReport', ym: ymCode(), store: STORE, image: b64 }
+    : { action: 'uploadPhoto', ym: ymCode(), store: STORE, vendor: cur.vendor, page: cur.page, image: b64 };
+  api(req)
     .then(function (up) {
+      if (camMode === 'report') {
+        reportCount++;
+        msg.textContent = '報告書を受け付けました（' + reportCount + '枚目）。次のページがあれば「次のページを撮る」、なければ上の「一覧へ」で終わってください。';
+        btn.style.display = 'none';
+        document.getElementById('retakeBtn').style.display = 'none';
+        var nb2 = document.getElementById('nextPageBtn');
+        nb2.textContent = '次のページを撮る';
+        nb2.style.display = 'block';
+        return;
+      }
       var ck2 = STORE + ':' + ymCode();
       if (listCache[ck2] && cur.pageId) listCache[ck2].status[cur.pageId] = '撮影済み'; // 一覧に戻った瞬間からバッジを正しく
       msg.textContent = '受け付けました。読み取りは自動で進みます。写真がちゃんと撮れているか、「送った写真を見る」で確認できます。';
@@ -260,7 +309,7 @@ document.getElementById('sendBtn').onclick = function () {
         msg.textContent += '\n続けて次のページが撮れます。';
       }
     })
-    .catch(function (e) { msg.innerHTML = '<span class="err">うまくいきませんでした：' + e.message + '</span>'; btn.disabled = false; btn.textContent = '送って読み取る'; });
+    .catch(function (e) { msg.innerHTML = '<span class="err">うまくいきませんでした：' + e.message + '</span>'; btn.disabled = false; btn.textContent = camMode === 'report' ? '送る' : '送って読み取る'; });
 };
 document.getElementById('viewSentBtn').onclick = function () { openPhoto(cur); };
 function findNextPage_() {
@@ -271,6 +320,15 @@ function findNextPage_() {
   return null;
 }
 document.getElementById('nextPageBtn').onclick = function () {
+  if (camMode === 'report') { // 報告書の次のページ：カメラ表示に戻す（カメラは止めていない）
+    photoData = null;
+    document.getElementById('preview').style.display = 'none';
+    document.getElementById('video').style.display = 'block';
+    document.getElementById('shotBtn').style.display = 'block';
+    this.style.display = 'none';
+    document.getElementById('camMsg').textContent = '';
+    return;
+  }
   var np = findNextPage_();
   if (np) openCam(np);
 };
