@@ -102,7 +102,7 @@ function loadList() {
       if (!r.vendors.length) { msg.textContent = 'まだ読み取りが始まっていません。先に撮影ページで写真を送ってください。'; return; }
       msg.textContent = '確認が要る業者を選んでください。';
       r.vendors.forEach(function (v) {
-        var need = v.review + v.drop;
+        var need = v.review;
         var badge = need > 0 ? '<span class="badge warn">確認 ' + need + '件</span>' : '<span class="badge done">確認ずみ</span>';
         var div = document.createElement('div');
         div.className = 'card vcard';
@@ -111,7 +111,7 @@ function loadList() {
         list.appendChild(div);
       });
       var want = qs.get('vendor');
-      if (want) { var hit = r.vendors.filter(function (v) { return v.vendor === want && (v.review + v.drop) > 0; }); if (hit.length) openVendor(want); }
+      if (want) { var hit = r.vendors.filter(function (v) { return v.vendor === want && v.review > 0; }); if (hit.length) openVendor(want); }
     })
     .catch(function (e) { msg.innerHTML = '<span class="err">読み込めませんでした：' + esc(e.message) + '</span>'; });
 }
@@ -131,20 +131,11 @@ function openVendor(vendor) {
         div.className = 'item';
         var meta = [];
         if (it.prevQty !== null) meta.push('前月：数量 ' + it.prevQty + (it.prevFrac !== null ? '・端数 ' + it.prevFrac : ''));
-        if (it.qty === null && it.frac === null && it.status !== '削除候補') meta.push('空欄でした（まだ数えていない？）');
-        if (it.status === '削除候補') {
-          div.innerHTML = '<div class="name">' + esc(it.name) + '</div>' +
-            '<div class="meta">商品名に二重線が引かれていました</div>' +
-            '<div class="dropbox"><label><input type="checkbox" id="drop' + i + '" checked> もう使っていない（棚卸から外す）</label>' +
-            '<div style="font-weight:400; font-size:13px; margin-top:6px;">外さない場合はチェックを外して、数量を入れてください。</div></div>' +
-            '<div class="inputs" style="margin-top:8px;"><label>数量（' + esc(it.unit1 || '個') + '）<input type="number" inputmode="decimal" id="qty' + i + '" value="' + (it.qty === null ? '' : it.qty) + '"></label>' +
-            '<label>端数（' + esc(it.unit2 || '') + '）<input type="number" inputmode="decimal" id="frac' + i + '" value="' + (it.frac === null ? '' : it.frac) + '"></label></div>';
-        } else {
-          div.innerHTML = '<div class="name">' + esc(it.name) + '</div>' +
-            (meta.length ? '<div class="meta">' + esc(meta.join(' ／ ')) + '</div>' : '') +
-            '<div class="inputs"><label>数量（' + esc(it.unit1 || '個') + '）<input type="number" inputmode="decimal" id="qty' + i + '" value="' + (it.qty === null ? '' : it.qty) + '"></label>' +
-            '<label>端数（' + esc(it.unit2 || '') + '）<input type="number" inputmode="decimal" id="frac' + i + '" value="' + (it.frac === null ? '' : it.frac) + '"></label></div>';
-        }
+        if (it.qty === null && it.frac === null) meta.push('空欄でした（まだ数えていない？）');
+        div.innerHTML = '<div class="name">' + esc(it.name) + '</div>' +
+          (meta.length ? '<div class="meta">' + esc(meta.join(' ／ ')) + '</div>' : '') +
+          '<div class="inputs"><label>数量（' + esc(it.unit1 || '個') + '）<input type="number" inputmode="decimal" id="qty' + i + '" value="' + (it.qty === null ? '' : it.qty) + '"></label>' +
+          '<label>端数（' + esc(it.unit2 || '') + '）<input type="number" inputmode="decimal" id="frac' + i + '" value="' + (it.frac === null ? '' : it.frac) + '"></label></div>';
         box.appendChild(div);
       });
       document.getElementById('listView').style.display = 'none';
