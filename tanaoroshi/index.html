@@ -113,7 +113,7 @@ var expandedVendor = null, lastStatus = {};
 function renderPages(pages, st) {
   allPages = pages; lastStatus = st;
   var msg = document.getElementById('listMsg'), list = document.getElementById('pageList');
-  msg.textContent = pages.length ? '業者を選んでください。業者名を押すとページが開きます。' : 'ページがありません。';
+  msg.textContent = pages.length ? '業者を押すと撮影が始まります。ページごとの確認は「ページを開く」からできます。' : 'ページがありません。';
   list.innerHTML = '';
   var order = [], byVendor = {};
   pages.forEach(function (p) {
@@ -130,19 +130,19 @@ function renderPages(pages, st) {
     var head = document.createElement('div');
     head.className = 'card vhead';
     head.innerHTML = '<div class="v">' + v + ' <small>' + vpages.length + 'ページ' + (shot ? ' ／ 撮影済み ' + shot : '') + '</small></div>' + badge;
-    var startBtn = document.createElement('button');
-    startBtn.className = 'viewbtn';
-    startBtn.textContent = done === vpages.length ? '撮り直す' : (shot ? '続きを撮る' : '撮りはじめる');
-    startBtn.onclick = function (ev) {
+    var toggleBtn = document.createElement('button');
+    toggleBtn.className = 'viewbtn';
+    toggleBtn.textContent = expandedVendor === v ? '閉じる' : 'ページを開く';
+    toggleBtn.onclick = function (ev) {
       ev.stopPropagation();
-      var target = null;
-      for (var i = 0; i < vpages.length; i++) { if (!st[vpages[i].pageId]) { target = vpages[i]; break; } }
-      openCam(target || vpages[0]);
-    };
-    head.appendChild(startBtn);
-    head.onclick = function () {
       expandedVendor = (expandedVendor === v ? null : v);
       renderPages(allPages, lastStatus);
+    };
+    head.appendChild(toggleBtn);
+    head.onclick = function () {
+      var target = null;
+      for (var i = 0; i < vpages.length; i++) { if (!st[vpages[i].pageId]) { target = vpages[i]; break; } }
+      openCam(target || vpages[0]); // 業者を選んだらすぐ撮影へ（未撮影の最初のページから連続撮影）
     };
     list.appendChild(head);
     if (expandedVendor !== v) return;
