@@ -205,6 +205,7 @@ function openCam(p) {
     document.getElementById('camMsg').innerHTML = '<span class="err">この端末ではカメラが使えません</span>'; return;
   }
   var cmsg = document.getElementById('camMsg');
+  video.onloadedmetadata = fitVideo_; // 映像の本当の縦横比に枠を合わせる（左右の黒帯をなくして大きく）
   navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1080 }, height: { ideal: 1440 } }, audio: false })
     .then(function (s) { stream = s; video.srcObject = s; })
     .catch(function () { // 縦向き指定が通らない端末では通常指定で取り直す
@@ -214,6 +215,22 @@ function openCam(p) {
     });
 }
 function stopCam() { if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; } }
+function fitVideo_() {
+  var video = document.getElementById('video');
+  if (!video.videoWidth || !video.videoHeight) return;
+  var maxH = Math.round(window.innerHeight * 0.74);
+  var w = video.clientWidth || (document.documentElement.clientWidth - 28);
+  var h = Math.round(w * video.videoHeight / video.videoWidth);
+  if (h > maxH) {
+    video.style.width = Math.round(maxH * video.videoWidth / video.videoHeight) + 'px';
+    video.style.height = maxH + 'px';
+    video.style.margin = '0 auto';
+  } else {
+    video.style.width = '100%';
+    video.style.height = h + 'px';
+    video.style.margin = '';
+  }
+}
 
 document.getElementById('shotBtn').onclick = function () {
   var video = document.getElementById('video'), canvas = document.getElementById('canvas');
