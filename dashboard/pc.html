@@ -61,6 +61,7 @@ td.bad{background:var(--badbg);color:var(--bad);font-weight:700}
     <div id="diagTop"></div>
     <div class="grid2" id="storeGrid"></div>
     <div id="staffGrid"></div>
+    <div id="utilGrid"></div>
     <div class="foot">仕入は伝票AIの確定分（税抜）です。取り込みが進むと増えます。コーヒー流通センターは月報側で扱うため、ここには含みません。仕入割合は「月初めからの累計」で見ます（直近1週間だけでは見ません）。最初の週は伝票の取り込みが少なく、割合がぶれやすい時期です。</div>
   </div>
 </div>
@@ -377,6 +378,28 @@ td.bad{background:var(--badbg);color:var(--bad);font-weight:700}
     return h;
   }
 
+  function utilSection(d) {
+    var U = d.utilities;
+    if (!U) return '';
+    var h = '';
+    U.stores.forEach(function (st) {
+      h += '<div class="card"><h2>光熱使用量（' + st.name + '）</h2>';
+      h += '<table><tr><th>区分</th><th>最新月</th><th>使用量</th><th>前年同月</th><th>前年比</th><th>直近3回</th></tr>';
+      st.cats.forEach(function (c) {
+        var yoyTxt = c.yoy === null ? '—' : ((c.yoy > 0 ? '+' : '') + c.yoy + '%');
+        var yoyStyle = (c.yoy !== null && Math.abs(c.yoy) >= 20) ? ' style="color:#dc2626;font-weight:bold"' : '';
+        var last3 = c.last3.map(function (x) { return Number(x.ym.slice(5, 7)) + '月 ' + x.val.toLocaleString('ja-JP'); }).join(' ・ ');
+        h += '<tr><td>' + c.cat + '</td><td>' + c.ym.replace('-', '年') + '月</td><td><b>' + c.val.toLocaleString('ja-JP') + c.unit + '</b></td><td>' + (c.prevYear === null ? '—' : c.prevYear.toLocaleString('ja-JP') + c.unit) + '</td><td' + yoyStyle + '>' + yoyTxt + '</td><td>' + last3 + '</td></tr>';
+      });
+      h += '</table>';
+      if (st.name === '木之庄店') h += '<div class="memo">水道は2か月ごとの検針のため、検針月の分を載せています。</div>';
+      h += '</div>';
+    });
+    var cm = U.comments && U.comments[U.latestYm];
+    if (cm) h += '<div class="card"><h2>光熱費の確認メモ（' + U.latestYm.replace('-', '年') + '月分）</h2><div class="diag">' + String(cm).replace(/</g, '&lt;') + '</div></div>';
+    return h;
+  }
+
   function load() {
     if (!key) { showMsg('アクセスキーがありません。スマホ版を先に開いてから、このページを開いてください。'); return; }
     document.getElementById('sub').textContent = '読み込み中…';
@@ -393,6 +416,7 @@ td.bad{background:var(--badbg);color:var(--bad);font-weight:700}
         if (db) db.addEventListener('click', function(){ diagnose(db); });
         document.getElementById('storeGrid').innerHTML = W.stores.map(function(st){ return storeCard(st, W); }).join('');
         document.getElementById('staffGrid').innerHTML = staffSection(W);
+        document.getElementById('utilGrid').innerHTML = utilSection(d);
         document.getElementById('main').style.display = 'block';
       })
       .catch(function(){ showMsg('通信できませんでした。'); });
