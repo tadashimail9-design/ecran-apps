@@ -104,15 +104,12 @@ function api(body) {
     .then(function (j) { if (!j.ok) throw new Error(j.error || 'エラー'); return j; });
 }
 
-function loadList() {
-  document.getElementById('ymLabel').textContent = ymStr() + '分';
+var listCache = {};
+function renderPages(pages, st) {
   var msg = document.getElementById('listMsg'), list = document.getElementById('pageList');
-  msg.textContent = '読み込み中…'; list.innerHTML = '';
-  Promise.all([api({ action: 'getPages', store: STORE, ym: ymCode() }), api({ action: 'getReadStatus', store: STORE, ym: ymCode() })])
-    .then(function (rs) {
-      var pages = rs[0].pages, st = rs[1].status || {};
-      msg.textContent = pages.length ? '撮るページを選んでください。' : 'ページがありません。';
-      pages.forEach(function (p) {
+  msg.textContent = pages.length ? '撮るページを選んでください。' : 'ページがありません。';
+  list.innerHTML = '';
+  pages.forEach(function (p) {
         var pid = p.pageId;
         var s = st[pid];
         var badge = !s ? '<span class="badge">まだ</span>' : (s === '読取済' ? '<span class="badge done">読取済み</span>' : '<span class="badge shot">撮影済み</span>');
@@ -128,8 +125,25 @@ function loadList() {
         div.onclick = function () { openCam(p); };
         list.appendChild(div);
       });
+}
+function loadList() {
+  document.getElementById('ymLabel').textContent = ymStr() + '分';
+  var ck = STORE + ':' + ymCode();
+  var cached = listCache[ck];
+  if (cached) renderPages(cached.pages, cached.status); // 前回の内容をすぐ表示し、裏で最新に更新する
+  else {
+    document.getElementById('listMsg').textContent = '読み込み中…';
+    document.getElementById('pageList').innerHTML = '';
+  }
+  Promise.all([api({ action: 'getPages', store: STORE, ym: ymCode() }), api({ action: 'getReadStatus', store: STORE, ym: ymCode() })])
+    .then(function (rs) {
+      var fresh = { pages: rs[0].pages, status: rs[1].status || {} };
+      listCache[ck] = fresh;
+      if (document.getElementById('listView').style.display !== 'none') renderPages(fresh.pages, fresh.status);
     })
-    .catch(function (e) { msg.innerHTML = '<span class="err">読み込めませんでした：' + e.message + '</span>'; });
+    .catch(function (e) {
+      if (!cached) document.getElementById('listMsg').innerHTML = '<span class="err">読み込めませんでした：' + e.message + '</span>';
+    });
 }
 function openCam(p) {
   cur = p; photoData = null;
@@ -145,6 +159,7 @@ function openCam(p) {
   document.getElementById('shotBtn').style.display = 'block';
   var video = document.getElementById('video');
   video.style.display = 'block';
+  if (stream && video.srcObject) return; // カメラ起動済みなら使い回す（撮り直しのたびに起動し直さない）
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
     document.getElementById('camMsg').innerHTML = '<span class="err">この端末ではカメラが使えません</span>'; return;
   }
@@ -183,6 +198,8 @@ document.getElementById('sendBtn').onclick = function () {
   var b64 = photoData.split(',')[1];
   api({ action: 'uploadPhoto', ym: ymCode(), store: STORE, vendor: cur.vendor, page: cur.page, image: b64 })
     .then(function (up) {
+      var ck2 = STORE + ':' + ymCode();
+      if (listCache[ck2] && cur.pageId) listCache[ck2].status[cur.pageId] = '撮影済み'; // 一覧に戻った瞬間からバッジを正しく
       stopCam();
       msg.textContent = '受け付けました。読み取りは自動で進みます。写真がちゃんと撮れているか、「送った写真を見る」で確認できます。';
       btn.style.display = 'none';
