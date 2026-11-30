@@ -35,6 +35,18 @@
   .big { font-size: 22px; font-weight: 700; }
   .thumb { width: 150px; height: 200px; object-fit: cover; border-radius: 8px; border: 2px solid #ddd; cursor: pointer; background: #eee; }
   .thumb.sel { border-color: #5a4632; }
+  .vtable td.vstate { white-space: nowrap; }
+  .closebtns { display: flex; gap: 8px; flex-wrap: wrap; }
+  @media (max-width: 640px) {
+    .vtable thead { display: none; }
+    .vtable, .vtable tbody, .vtable tr, .vtable td { display: block; width: 100%; }
+    .vtable tr { border-bottom: 2px solid #e5ded2; padding: 8px 0; }
+    .vtable td { border-bottom: none; padding: 3px 6px; }
+    .vtable td:empty { display: none; }
+    .vtable td.vname { font-size: 16px; font-weight: 700; }
+    .vtable td.rowbtns { white-space: normal; padding-top: 6px; }
+    .closebtns button { flex: 1 1 100%; padding: 13px 16px; }
+  }
 </style>
 </head>
 <body>
@@ -43,11 +55,11 @@
   <div id="panel">
     <h2>月次締め</h2>
     <div class="card">
-      <div style="margin-bottom:10px;">
+      <div style="margin-bottom:10px; display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
         <button class="sub" id="prevM">◀ 前月</button>
-        <b id="ymLabel" style="font-size:18px; margin:0 10px;"></b>
+        <b id="ymLabel" style="font-size:18px; margin:0 2px;"></b>
         <button class="sub" id="nextM">翌月 ▶</button>
-        <button id="reloadStatus" style="margin-left:14px;">状態を更新</button>
+        <button id="reloadStatus">状態を更新</button>
       </div>
       <div id="statusBox" class="msg">読み込み中…</div>
       <div id="vendorBox" class="msg"></div>
@@ -60,7 +72,7 @@
         <div id="photoThumbs" style="display:flex; gap:8px; flex-wrap:wrap;"></div>
         <img id="photoLarge" style="display:none; width:100%; margin-top:10px; border-radius:8px;">
       </div>
-      <div style="margin-top:8px;">
+      <div class="closebtns" style="margin-top:8px;">
         <button id="finKan">神辺店を確定する</button>
         <button id="finKin">木之庄店を確定する</button>
         <button id="makeCsv">弥生CSVを作る（両店）</button>
@@ -165,13 +177,13 @@ function vendorTable(name, store, list) {
     if (v.noStock) btn = '<button class="small sub" onclick="unmarkNoStock(\'' + store + '\', this)" data-v="' + esc(v.vendor) + '">在庫なしを取り消す</button>';
     else if (v.state !== '完了') btn = '<button class="small sub" onclick="markNoStock(\'' + store + '\', this)" data-v="' + esc(v.vendor) + '">在庫なしにする</button>';
     if (v.shot > 0) btn += ' <button class="small sub" onclick="openAdminPhotos(\'' + store + '\', this)" data-v="' + esc(v.vendor) + '">写真を見る</button>';
-    return '<tr><td>' + esc(v.vendor) + '</td><td><b>' + esc(v.state) + '</b></td>' +
+    return '<tr><td class="vname">' + esc(v.vendor) + '</td><td class="vstate"><b>' + esc(v.state) + '</b></td>' +
       '<td>撮影 ' + v.shot + '/' + v.pages + '・読取 ' + v.read + '</td>' +
       '<td>' + (v.review + v.drop > 0 ? '確認待ち ' + (v.review + v.drop) + '件' : '') + '</td>' +
       '<td class="rowbtns">' + btn + '</td></tr>';
   }).join('');
   return '<div style="margin-top:12px;"><b style="font-size:16px;">' + name + '　業者ごとの状態</b>' +
-    '<table><thead><tr><th>業者</th><th>状態</th><th>ページ</th><th></th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+    '<table class="vtable"><thead><tr><th>業者</th><th>状態</th><th>ページ</th><th></th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>';
 }
 var adminPhotoUrls = {};
 function openAdminPhotos(store, btn) {
