@@ -139,7 +139,7 @@ function openCam(p) {
   document.getElementById('camMsg').textContent = '';
   document.getElementById('preview').style.display = 'none';
   var sb0 = document.getElementById('sendBtn');
-  sb0.style.display = 'none'; sb0.disabled = false;
+  sb0.style.display = 'none'; sb0.disabled = false; sb0.textContent = '送って読み取る';
   document.getElementById('viewSentBtn').style.display = 'none';
   document.getElementById('retakeBtn').style.display = 'none';
   document.getElementById('shotBtn').style.display = 'block';
@@ -167,7 +167,7 @@ document.getElementById('shotBtn').onclick = function () {
   video.style.display = 'none';
   document.getElementById('shotBtn').style.display = 'none';
   var sb1 = document.getElementById('sendBtn');
-  sb1.style.display = 'block'; sb1.disabled = false;
+  sb1.style.display = 'block'; sb1.disabled = false; sb1.textContent = '送って読み取る';
   document.getElementById('retakeBtn').style.display = 'block';
 };
 document.getElementById('retakeBtn').onclick = function () { openCam(cur); };
@@ -179,7 +179,7 @@ document.getElementById('backBtn').onclick = function () {
 };
 document.getElementById('sendBtn').onclick = function () {
   var btn = this, msg = document.getElementById('camMsg');
-  btn.disabled = true; msg.textContent = '送っています…';
+  btn.disabled = true; btn.textContent = '送信中…'; msg.textContent = '送っています…';
   var b64 = photoData.split(',')[1];
   api({ action: 'uploadPhoto', ym: ymCode(), store: STORE, vendor: cur.vendor, page: cur.page, image: b64 })
     .then(function (up) {
@@ -189,7 +189,7 @@ document.getElementById('sendBtn').onclick = function () {
       document.getElementById('retakeBtn').style.display = 'none';
       document.getElementById('viewSentBtn').style.display = 'block';
     })
-    .catch(function (e) { msg.innerHTML = '<span class="err">うまくいきませんでした：' + e.message + '</span>'; btn.disabled = false; });
+    .catch(function (e) { msg.innerHTML = '<span class="err">うまくいきませんでした：' + e.message + '</span>'; btn.disabled = false; btn.textContent = '送って読み取る'; });
 };
 document.getElementById('viewSentBtn').onclick = function () { openPhoto(cur); };
 
