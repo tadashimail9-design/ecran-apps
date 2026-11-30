@@ -28,8 +28,8 @@
   .viewbtn { font-size: 15px; font-weight: 700; padding: 10px 12px; border-radius: 10px; border: 1.5px solid #5a4632; background: #fff; color: #5a4632; white-space: nowrap; cursor: pointer; }
   #camView { display: none; }
   video, canvas.prev { width: 100%; border-radius: 12px; background: #000; }
-  video { max-height: 62vh; object-fit: contain; }
-  #preview { max-height: 62vh; object-fit: contain; background: #ddd; }
+  video { max-height: 74vh; object-fit: contain; }
+  #preview { max-height: 74vh; object-fit: contain; background: #ddd; }
   #photoImg { max-height: 68vh; object-fit: contain; }
   .actions { position: -webkit-sticky; position: sticky; bottom: 0; background: #f4f1ea; padding-top: 4px; padding-bottom: 10px; z-index: 5; }
   .bigbtn { display: block; width: 100%; font-size: 19px; font-weight: 700; padding: 16px; border: none; border-radius: 14px; background: #5a4632; color: #fff; margin-top: 12px; cursor: pointer; }
@@ -204,9 +204,14 @@ function openCam(p) {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
     document.getElementById('camMsg').innerHTML = '<span class="err">この端末ではカメラが使えません</span>'; return;
   }
-  navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false })
+  var cmsg = document.getElementById('camMsg');
+  navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1080 }, height: { ideal: 1440 } }, audio: false })
     .then(function (s) { stream = s; video.srcObject = s; })
-    .catch(function (e) { document.getElementById('camMsg').innerHTML = '<span class="err">カメラを起動できませんでした：' + e.message + '</span>'; });
+    .catch(function () { // 縦向き指定が通らない端末では通常指定で取り直す
+      navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false })
+        .then(function (s) { stream = s; video.srcObject = s; })
+        .catch(function (e) { cmsg.innerHTML = '<span class="err">カメラを起動できませんでした：' + e.message + '</span>'; });
+    });
 }
 function stopCam() { if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; } }
 
