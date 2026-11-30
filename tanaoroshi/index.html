@@ -9,9 +9,10 @@
 <style>
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   body { margin: 0; font-family: -apple-system, "Hiragino Sans", sans-serif; background: #f4f1ea; color: #222; }
-  header { background: #5a4632; color: #fff; padding: 14px 16px; }
+  header { background: #5a4632; color: #fff; padding: 14px 16px; display: flex; align-items: center; gap: 10px; }
   header .t { font-size: 20px; font-weight: 700; }
   header .s { font-size: 13px; opacity: .85; margin-top: 2px; }
+  #headBackBtn { margin-left: auto; font-size: 15px; font-weight: 700; padding: 9px 14px; border-radius: 10px; border: 1.5px solid #fff; background: transparent; color: #fff; white-space: nowrap; cursor: pointer; }
   main { padding: 14px 14px 40px; max-width: 760px; margin: 0 auto; }
   .monthbar { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
   .monthbar button { font-size: 16px; padding: 8px 14px; border-radius: 10px; border: 1px solid #c9bda9; background: #fff; }
@@ -27,9 +28,9 @@
   .viewbtn { font-size: 15px; font-weight: 700; padding: 10px 12px; border-radius: 10px; border: 1.5px solid #5a4632; background: #fff; color: #5a4632; white-space: nowrap; cursor: pointer; }
   #camView { display: none; }
   video, canvas.prev { width: 100%; border-radius: 12px; background: #000; }
-  video { max-height: 52vh; object-fit: cover; }
-  #preview { max-height: 52vh; object-fit: contain; background: #ddd; }
-  #photoImg { max-height: 62vh; object-fit: contain; }
+  video { max-height: 62vh; object-fit: contain; }
+  #preview { max-height: 62vh; object-fit: contain; background: #ddd; }
+  #photoImg { max-height: 68vh; object-fit: contain; }
   .actions { position: -webkit-sticky; position: sticky; bottom: 0; background: #f4f1ea; padding-top: 4px; padding-bottom: 10px; z-index: 5; }
   .bigbtn { display: block; width: 100%; font-size: 19px; font-weight: 700; padding: 16px; border: none; border-radius: 14px; background: #5a4632; color: #fff; margin-top: 12px; cursor: pointer; }
   .bigbtn.sub { background: #fff; color: #5a4632; border: 1.5px solid #5a4632; }
@@ -42,8 +43,11 @@
 </head>
 <body>
 <header>
-  <div class="t">棚卸表の撮影</div>
-  <div class="s" id="storeName"></div>
+  <div>
+    <div class="t">棚卸表の撮影</div>
+    <div class="s" id="storeName"></div>
+  </div>
+  <button id="headBackBtn" style="display:none">一覧へ</button>
 </header>
 <main>
   <div id="listView">
@@ -68,7 +72,6 @@
     <button class="bigbtn sub" id="viewSentBtn" style="display:none">送った写真を見る</button>
     <button class="bigbtn" id="nextPageBtn" style="display:none">次のページを撮る</button>
     <button class="bigbtn sub" id="retakeBtn" style="display:none">撮り直す</button>
-    <button class="bigbtn sub" id="backBtn">一覧にもどる</button>
     </div>
     <div class="msg" id="camMsg"></div>
   </div>
@@ -78,7 +81,6 @@
     <img id="photoImg" style="width:100%; border-radius:12px; background:#ddd;">
     <div class="actions">
     <button class="bigbtn" id="photoRetakeBtn">撮り直す</button>
-    <button class="bigbtn sub" id="photoBackBtn">一覧にもどる</button>
     </div>
     <div class="msg" id="photoMsg"></div>
   </div>
@@ -186,6 +188,7 @@ function openCam(p) {
   cur = p; photoData = null;
   document.getElementById('listView').style.display = 'none';
   document.getElementById('camView').style.display = 'block';
+  document.getElementById('headBackBtn').style.display = 'block';
   document.getElementById('camTitle').textContent = p.vendor + '（' + p.pages + 'ページ中の' + p.page + 'ページ目）を撮ってください。ページ全体が入るように。';
   document.getElementById('camMsg').textContent = '';
   document.getElementById('preview').style.display = 'none';
@@ -224,10 +227,12 @@ document.getElementById('shotBtn').onclick = function () {
   document.getElementById('retakeBtn').style.display = 'block';
 };
 document.getElementById('retakeBtn').onclick = function () { openCam(cur); };
-document.getElementById('backBtn').onclick = function () {
+document.getElementById('headBackBtn').onclick = function () {
   stopCam();
   document.getElementById('camView').style.display = 'none';
+  document.getElementById('photoView').style.display = 'none';
   document.getElementById('listView').style.display = 'block';
+  this.style.display = 'none';
   loadList();
 };
 document.getElementById('sendBtn').onclick = function () {
@@ -271,6 +276,7 @@ function openPhoto(p) {
   document.getElementById('listView').style.display = 'none';
   document.getElementById('camView').style.display = 'none';
   document.getElementById('photoView').style.display = 'block';
+  document.getElementById('headBackBtn').style.display = 'block';
   document.getElementById('photoTitle').textContent = p.vendor + '（' + p.pages + 'ページ中の' + p.page + 'ページ目）の写真です。文字が読めるか確認してください。';
   var img = document.getElementById('photoImg'), msg = document.getElementById('photoMsg');
   img.removeAttribute('src'); msg.textContent = '読み込み中…';
@@ -279,11 +285,6 @@ function openPhoto(p) {
     .catch(function (e) { msg.innerHTML = '<span class="err">写真を読み込めませんでした：' + e.message + '</span>'; });
   window.scrollTo(0, 0);
 }
-document.getElementById('photoBackBtn').onclick = function () {
-  document.getElementById('photoView').style.display = 'none';
-  document.getElementById('listView').style.display = 'block';
-  loadList();
-};
 document.getElementById('photoRetakeBtn').onclick = function () {
   document.getElementById('photoView').style.display = 'none';
   openCam(cur);
