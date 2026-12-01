@@ -75,6 +75,7 @@
   .panelBox textarea { width:100%; font-size:16px; padding:10px; border:1px solid #b9c8d4; border-radius:8px; box-sizing:border-box; }
   .panelBox label { display:block; font-size:14px; margin:14px 0 6px; color:#666; }
   .mainBtn { width:100%; padding:15px; font-size:18px; font-weight:700; color:#fff; background:#2196d3; border:none; border-radius:10px; margin-top:16px; cursor:pointer; }
+  .mainBtn:disabled { opacity:.55; }
   .subBtn { width:100%; padding:12px; font-size:15px; border:none; border-radius:8px; background:#eee; margin-top:8px; cursor:pointer; }
   .reasonOpt { display:block; padding:13px 14px; border:2px solid #e2e8ee; border-radius:10px; margin-top:8px; font-size:16px; cursor:pointer; }
   .reasonOpt.sel { border-color:#2196d3; background:#e3f0fa; font-weight:700; }
@@ -180,7 +181,6 @@
     <div id="reasonOpts"></div>
     <textarea id="reasonFree" rows="2" class="hidden" placeholder="理由を入力してください" style="margin-top:10px"></textarea>
     <button class="mainBtn" id="reasonSend">回答する</button>
-    <button class="subBtn" id="reasonSkip">あとで回答する</button>
     <div class="err" id="reasonErr"></div>
   </div>
 </div>
@@ -461,23 +461,34 @@ function openReason(staff, res){
     box.appendChild(d);
   });
   $('reasonFree').value = ''; $('reasonFree').classList.add('hidden'); $('reasonErr').textContent = '';
+  $('reasonSend').disabled = false; $('reasonSend').textContent = '回答する';
   $('reasonPanel').classList.remove('hidden');
   var reasonSaving = false;
-  function save(reason){
+  function save(reason, attempt){
     if (reasonSaving) return;
-    reasonSaving = true; $('reasonSend').disabled = true; $('reasonSkip').disabled = true;
+    reasonSaving = true;
+    var sendBtn = $('reasonSend');
+    sendBtn.disabled = true; sendBtn.textContent = '送信中…'; $('reasonErr').textContent = '';
     apiCall({ action: 'saveReason', token: state.token, staffCode: staff.code, kind: rq.kind, minutes: rq.minutes, reason: reason, eventId: res.eventId }, function(r){
-      $('reasonPanel').classList.add('hidden');
-      if (staff && !staff.icon) openIconPicker(staff);
-    }, function(){ $('reasonPanel').classList.add('hidden'); });
+      if (r && r.ok) {
+        $('reasonPanel').classList.add('hidden');
+        if (staff && !staff.icon) openIconPicker(staff);
+      } else { saveFailed_(reason, attempt); }
+    }, function(){ saveFailed_(reason, attempt); });
+  }
+  function saveFailed_(reason, attempt){
+    if (!attempt) { reasonSaving = false; setTimeout(function(){ save(reason, 1); }, 1200); return; }
+    reasonSaving = false;
+    var sendBtn = $('reasonSend');
+    sendBtn.disabled = false; sendBtn.textContent = '回答する';
+    $('reasonErr').textContent = '送信できませんでした。通信の状態を確認して、もう一度押してください';
   }
   $('reasonSend').onclick = function(){
     if (!selectedReason) { $('reasonErr').textContent = '理由を選んでください'; return; }
     var reason = selectedReason === 'その他' ? $('reasonFree').value.trim() : selectedReason;
     if (selectedReason === 'その他' && !reason) { $('reasonErr').textContent = '理由を入力してください'; return; }
-    save(reason);
+    save(reason, 0);
   };
-  $('reasonSkip').onclick = function(){ save(''); };
 }
 function initMain(){
   apiCall({ action: 'init', token: state.token }, function(res){
