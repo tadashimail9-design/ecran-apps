@@ -138,6 +138,8 @@
 var EXEC_URL = 'https://script.google.com/macros/s/AKfycbzUSSRnDGATrsbjzsiG8hEH20wiD2HzKtlN2CUwOMYEtDUsUadd0Hl3q1Daxrq14ZKSng/exec';
 var CODE = sessionStorage.getItem('invAdminCode') || '';
 var now = new Date();
+// 毎月10日までは先月分から表示する（先月分の確認・処理が月初に残るため。社長指示 2026-12-01）
+if (now.getDate() <= 10) now.setMonth(now.getMonth() - 1);
 var ym = now.getFullYear() * 100 + (now.getMonth() + 1);
 var masterItems = [];
 
