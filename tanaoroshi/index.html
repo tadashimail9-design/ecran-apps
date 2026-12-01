@@ -94,6 +94,8 @@ document.getElementById('storeName').textContent = STORE_NAME;
 document.getElementById('confirmLink').href = 'confirm.html?store=' + STORE;
 
 var now = new Date();
+// 毎月3日までは先月分を最初に表示する（月末棚卸の撮影・撮り直しが月初に残るため。社長指示 2026-12-01）
+if (now.getDate() <= 3) now.setMonth(now.getMonth() - 1);
 var ym = now.getFullYear() * 100 + (now.getMonth() + 1);
 var cur = null, stream = null, photoData = null;
 

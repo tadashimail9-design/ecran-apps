@@ -72,7 +72,7 @@ if (STORE === 'kinoshou') document.getElementById('fujiLine').style.display = 'n
 
 var stream = null, photoData = null, sentCount = 0;
 
-function ymCode() { var n = new Date(); return String(n.getFullYear()) + ('0' + (n.getMonth() + 1)).slice(-2); }
+function ymCode() { var n = new Date(); if (n.getDate() <= 3) n.setMonth(n.getMonth() - 1); return String(n.getFullYear()) + ('0' + (n.getMonth() + 1)).slice(-2); }
 function api(body) {
   return fetch(EXEC_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(body) })
     .then(function (r) { return r.json(); })
