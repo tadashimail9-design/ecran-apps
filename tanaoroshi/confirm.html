@@ -61,7 +61,7 @@
   <div id="itemView" style="display:none">
     <div class="msg" id="itemTitle"></div>
     <div class="card" id="itemList"></div>
-    <button class="bigbtn" id="submitBtn">これで確定する</button>
+    <button class="bigbtn" id="submitBtn">保存する</button>
     <button class="bigbtn sub" id="backBtn">業者一覧にもどる</button>
     <div class="msg" id="itemMsg"></div>
   </div>
@@ -123,7 +123,7 @@ function loadList() {
 function openVendor(vendor) {
   curVendor = vendor;
   var msg = document.getElementById('itemMsg'); msg.textContent = '';
-  document.getElementById('itemTitle').textContent = vendor + '：写真と数字を見比べてください。合っているものはそのまま、違うものは直して、最後に「これで確定する」を押してください。';
+  document.getElementById('itemTitle').textContent = vendor + '：写真と数字を見比べてください。合っているものはそのまま、違うものは直して、最後に「保存する」を押してください。';
   api({ action: 'getReview', store: STORE, ym: ymCode(), vendor: vendor })
     .then(function (r) {
       curItems = r.items;
@@ -138,7 +138,7 @@ function openVendor(vendor) {
         var meta = [];
         if (it.prevQty !== null) meta.push('前月：数量 ' + it.prevQty + (it.prevFrac !== null ? '・端数 ' + it.prevFrac : ''));
         if (it.qty === null && it.frac === null) meta.push('空欄でした（まだ数えていない？）');
-        var st = it.status === '要確認' ? ' <span class="badge warn">要確認</span>' : (it.status === '確定' ? ' <span class="badge done">確定ずみ</span>' : '');
+        var st = it.status === '要確認' ? ' <span class="badge warn">要確認</span>' : (it.status === '確定' ? ' <span class="badge done">保存ずみ</span>' : '');
         div.innerHTML = '<div class="name">' + esc(it.name) + st + '</div>' +
           (meta.length ? '<div class="meta">' + esc(meta.join(' ／ ')) + '</div>' : '') +
           '<div class="inputs"><label>数量（' + esc(it.unit1 || '個') + '）<input type="number" inputmode="decimal" id="qty' + i + '" value="' + (it.qty === null ? '' : it.qty) + '"></label>' +
@@ -167,9 +167,9 @@ document.getElementById('submitBtn').onclick = function () {
   btn.disabled = true; msg.textContent = '送っています…';
   api({ action: 'submitConfirm', store: STORE, ym: ymCode(), vendor: curVendor, items: items, by: STORE_NAME })
     .then(function (r) {
-      if (r.remaining > 0) { msg.textContent = '確定しました。まだ ' + r.remaining + ' 件残っています。'; }
+      if (r.remaining > 0) { msg.textContent = '保存しました。まだ ' + r.remaining + ' 件残っています。'; }
       else {
-        msg.textContent = '全部確定しました。ありがとうございました。';
+        msg.textContent = '全部保存しました。ありがとうございました。';
         setTimeout(function () { document.getElementById('backBtn').click(); }, 900);
       }
       btn.disabled = false;
