@@ -120,7 +120,7 @@ var expandedVendor = null, lastStatus = {};
 function renderPages(pages, st) {
   allPages = pages; lastStatus = st;
   var msg = document.getElementById('listMsg'), list = document.getElementById('pageList');
-  msg.textContent = pages.length ? '撮影は「まとめて撮影」から始まります。ページごとの確認・撮り直しは「各ページ確認・撮り直し」からできます。' : 'ページがありません。';
+  msg.textContent = pages.length ? '撮影は各業者のボタンから始まります。撮った写真の確認・撮り直しも、同じカードのボタンからできます。' : 'ページがありません。';
   list.innerHTML = '';
   var order = [], byVendor = {};
   pages.forEach(function (p) {
@@ -146,7 +146,7 @@ function renderPages(pages, st) {
     btnrow.className = 'btnrow';
     var shootBtn = document.createElement('button');
     shootBtn.className = 'shootbtn';
-    shootBtn.textContent = 'まとめて撮影';
+    shootBtn.textContent = vpages.length > 1 ? 'まとめて撮影' : '撮影する';
     shootBtn.onclick = function () {
       var target = null;
       for (var i = 0; i < vpages.length; i++) { if (!st[vpages[i].pageId]) { target = vpages[i]; break; } }
@@ -155,7 +155,7 @@ function renderPages(pages, st) {
     btnrow.appendChild(shootBtn);
     var toggleBtn = document.createElement('button');
     toggleBtn.className = 'viewbtn';
-    toggleBtn.textContent = expandedVendor === v ? '閉じる' : '各ページ確認・撮り直し';
+    toggleBtn.textContent = expandedVendor === v ? '閉じる' : (vpages.length > 1 ? '各ページ確認・撮り直し' : '確認・撮り直し');
     toggleBtn.onclick = function () {
       expandedVendor = (expandedVendor === v ? null : v);
       renderPages(allPages, lastStatus);
