@@ -82,9 +82,9 @@
         <button id="makeCsv">弥生CSVを作る（両店）</button>
       </div>
       <div class="msg" id="closeMsg"></div>
-      <div class="msg">店舗の確認が終わらない時は、確認ページから代わりに確定できます：
-        <a href="confirm.html?store=kannabe" target="_blank">神辺の確認ページ</a> ／
-        <a href="confirm.html?store=kinoshou" target="_blank">木之庄の確認ページ</a>
+      <div class="msg">店舗の確認が終わらない時は、修正・確認ページから代わりに確定できます：
+        <a href="confirm.html?store=kannabe" target="_blank">神辺の修正・確認ページ</a> ／
+        <a href="confirm.html?store=kinoshou" target="_blank">木之庄の修正・確認ページ</a>
       </div>
     </div>
 
@@ -192,7 +192,7 @@ function vendorTable(name, store, list) {
     if (v.noStock) btn = '<button class="small sub" onclick="unmarkNoStock(\'' + store + '\', this)" data-v="' + esc(v.vendor) + '">在庫なしを取り消す</button>';
     else if (v.state !== '完了') btn = '<button class="small sub" onclick="markNoStock(\'' + store + '\', this)" data-v="' + esc(v.vendor) + '">在庫なしで登録</button>';
     if (v.shot > 0) btn += ' <button class="small sub" onclick="openAdminPhotos(\'' + store + '\', this)" data-v="' + esc(v.vendor) + '">写真を見る</button>';
-    if (v.review + v.drop > 0) btn += ' <a class="btnlink" href="confirm.html?store=' + store + '&vendor=' + encodeURIComponent(v.vendor) + '" target="_blank">確認ページ</a>';
+    if (v.review + v.drop > 0) btn += ' <a class="btnlink" href="confirm.html?store=' + store + '&vendor=' + encodeURIComponent(v.vendor) + '" target="_blank">修正・確認ページ</a>';
     return '<tr><td class="vname">' + esc(v.vendor) + '</td><td class="vstate"><b>' + esc(v.state) + '</b></td>' +
       '<td>撮影 ' + v.shot + '/' + v.pages + '・読取 ' + v.read + '</td>' +
       '<td>' + (v.review + v.drop > 0 ? '確認待ち ' + (v.review + v.drop) + '件' : '') + '</td>' +
