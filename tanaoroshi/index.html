@@ -17,7 +17,10 @@
   .monthbar { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
   .monthbar button { font-size: 16px; padding: 8px 14px; border-radius: 10px; border: 1px solid #c9bda9; background: #fff; }
   .monthbar .ym { font-size: 19px; font-weight: 700; flex: 1; text-align: center; }
-  .card { background: #fff; border-radius: 14px; padding: 14px; margin-bottom: 10px; display: flex; align-items: center; gap: 10px; box-shadow: 0 1px 3px rgba(0,0,0,.08); cursor: pointer; }
+  .card { background: #fff; border-radius: 14px; padding: 14px; margin-bottom: 10px; display: flex; align-items: center; gap: 10px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  .btnrow { display: flex; gap: 10px; margin-top: 10px; }
+  .btnrow button { flex: 1; }
+  .shootbtn { font-size: 16px; font-weight: 700; padding: 12px 10px; border-radius: 10px; border: 1.5px solid #5a4632; background: #5a4632; color: #fff; white-space: nowrap; cursor: pointer; }
   .card.vhead { background: #efe9dd; }
   .card.sub { margin-left: 16px; }
   .card .v { font-size: 18px; font-weight: 700; flex: 1; }
@@ -117,7 +120,7 @@ var expandedVendor = null, lastStatus = {};
 function renderPages(pages, st) {
   allPages = pages; lastStatus = st;
   var msg = document.getElementById('listMsg'), list = document.getElementById('pageList');
-  msg.textContent = pages.length ? '業者を押すと撮影が始まります。ページごとの確認は「ページを開く」からできます。' : 'ページがありません。';
+  msg.textContent = pages.length ? '撮影は「まとめて撮影」から始まります。ページごとの確認・撮り直しは「各ページ確認・撮り直し」からできます。' : 'ページがありません。';
   list.innerHTML = '';
   var order = [], byVendor = {};
   pages.forEach(function (p) {
@@ -133,21 +136,32 @@ function renderPages(pages, st) {
       : '<span class="badge">まだ</span>';
     var head = document.createElement('div');
     head.className = 'card vhead';
-    head.innerHTML = '<div class="v">' + v + ' <small>' + vpages.length + 'ページ' + (shot ? ' ／ 撮影済み ' + shot : '') + '</small></div>' + badge;
+    head.style.flexDirection = 'column';
+    head.style.alignItems = 'stretch';
+    var hrow = document.createElement('div');
+    hrow.style.display = 'flex'; hrow.style.alignItems = 'center'; hrow.style.gap = '10px';
+    hrow.innerHTML = '<div class="v">' + v + ' <small>' + vpages.length + 'ページ' + (shot ? ' ／ 撮影済み ' + shot : '') + '</small></div>' + badge;
+    head.appendChild(hrow);
+    var btnrow = document.createElement('div');
+    btnrow.className = 'btnrow';
+    var shootBtn = document.createElement('button');
+    shootBtn.className = 'shootbtn';
+    shootBtn.textContent = 'まとめて撮影';
+    shootBtn.onclick = function () {
+      var target = null;
+      for (var i = 0; i < vpages.length; i++) { if (!st[vpages[i].pageId]) { target = vpages[i]; break; } }
+      openCam(target || vpages[0]); // 未撮影の最初のページから連続撮影
+    };
+    btnrow.appendChild(shootBtn);
     var toggleBtn = document.createElement('button');
     toggleBtn.className = 'viewbtn';
-    toggleBtn.textContent = expandedVendor === v ? '閉じる' : 'ページを開く';
-    toggleBtn.onclick = function (ev) {
-      ev.stopPropagation();
+    toggleBtn.textContent = expandedVendor === v ? '閉じる' : '各ページ確認・撮り直し';
+    toggleBtn.onclick = function () {
       expandedVendor = (expandedVendor === v ? null : v);
       renderPages(allPages, lastStatus);
     };
-    head.appendChild(toggleBtn);
-    head.onclick = function () {
-      var target = null;
-      for (var i = 0; i < vpages.length; i++) { if (!st[vpages[i].pageId]) { target = vpages[i]; break; } }
-      openCam(target || vpages[0]); // 業者を選んだらすぐ撮影へ（未撮影の最初のページから連続撮影）
-    };
+    btnrow.appendChild(toggleBtn);
+    head.appendChild(btnrow);
     list.appendChild(head);
     if (expandedVendor !== v) return;
     vpages.forEach(function (p) {
@@ -159,10 +173,18 @@ function renderPages(pages, st) {
       if (s) {
         var vb = document.createElement('button');
         vb.className = 'viewbtn'; vb.textContent = '写真を見る';
-        vb.onclick = function (ev) { ev.stopPropagation(); openPhoto(p); };
+        vb.onclick = function () { openPhoto(p); };
         div.appendChild(vb);
+        var rb = document.createElement('button');
+        rb.className = 'viewbtn'; rb.textContent = '撮り直す';
+        rb.onclick = function () { openCam(p); };
+        div.appendChild(rb);
+      } else {
+        var tb = document.createElement('button');
+        tb.className = 'shootbtn'; tb.textContent = '撮る';
+        tb.onclick = function () { openCam(p); };
+        div.appendChild(tb);
       }
-      div.onclick = function () { openCam(p); };
       list.appendChild(div);
     });
   });
