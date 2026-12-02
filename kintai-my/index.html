@@ -85,7 +85,6 @@
       <div class="totals">
         <div class="tot"><div class="k">出勤日数</div><div class="v" id="tDays">-</div></div>
         <div class="tot"><div class="k">実働合計</div><div class="v" id="tWork">-</div></div>
-        <div class="tot"><div class="k">給与計算用</div><div class="v" id="tPay">-</div></div>
       </div>
       <div class="bystore" id="byStore"></div>
     </div>
@@ -176,7 +175,6 @@ function loadMonth(ym) {
     document.getElementById('staffStore').textContent = res.store || '';
     document.getElementById('tDays').textContent = res.workDays + '日';
     document.getElementById('tWork').textContent = fmtMin(res.totalWorkMin);
-    document.getElementById('tPay').textContent = fmtMin(res.payrollMin);
     var bs = [];
     Object.keys(res.byStore || {}).forEach(function (k) { bs.push(k + '：' + fmtMin(res.byStore[k])); });
     document.getElementById('byStore').textContent = bs.length ? '店舗別の実働　' + bs.join('　／　') : '';
