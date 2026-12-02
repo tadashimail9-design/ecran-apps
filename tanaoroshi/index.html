@@ -43,6 +43,12 @@
   .err { color: #b3261e; }
   .links { margin-top: 22px; text-align: center; }
   .links a { color: #5a4632; font-size: 16px; }
+  #pickView { display: none; }
+  .pickgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .pickitem { background: #fff; border-radius: 12px; padding: 8px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  .pickitem img { width: 100%; border-radius: 8px; display: block; }
+  .pickitem .plabel { font-size: 15px; font-weight: 700; margin-top: 6px; display: flex; align-items: center; }
+  .pickitem .pdel { margin-left: auto; font-size: 14px; font-weight: 700; padding: 6px 10px; border-radius: 8px; border: 1.5px solid #b3261e; background: #fff; color: #b3261e; cursor: pointer; }
 </style>
 </head>
 <body>
@@ -92,6 +98,16 @@
     </div>
     <div class="msg" id="photoMsg"></div>
   </div>
+  <div id="pickView">
+    <div class="msg" id="pickTitle"></div>
+    <div class="pickgrid" id="pickGrid"></div>
+    <div class="actions">
+    <button class="bigbtn" id="pickSendBtn">この順番で送る</button>
+    <button class="bigbtn sub" id="pickRedoBtn">選び直す</button>
+    </div>
+    <div class="msg" id="pickMsg"></div>
+  </div>
+  <input type="file" id="pickInput" accept="image/*" multiple style="display:none">
 </main>
 <script>
 var EXEC_URL = 'https://script.google.com/macros/s/AKfycbzUSSRnDGATrsbjzsiG8hEH20wiD2HzKtlN2CUwOMYEtDUsUadd0Hl3q1Daxrq14ZKSng/exec';
@@ -158,6 +174,11 @@ function renderPages(pages, st) {
       openCam(target || vpages[0]); // 未撮影の最初のページから連続撮影
     };
     btnrow.appendChild(shootBtn);
+    var pickBtn = document.createElement('button');
+    pickBtn.className = 'viewbtn';
+    pickBtn.textContent = '写真から選ぶ';
+    pickBtn.onclick = function () { openPick(vpages); };
+    btnrow.appendChild(pickBtn);
     var toggleBtn = document.createElement('button');
     toggleBtn.className = 'viewbtn';
     toggleBtn.textContent = expandedVendor === v ? '閉じる' : (vpages.length > 1 ? '各ページ確認・撮り直し' : '確認・撮り直し');
@@ -165,8 +186,11 @@ function renderPages(pages, st) {
       expandedVendor = (expandedVendor === v ? null : v);
       renderPages(allPages, lastStatus);
     };
-    btnrow.appendChild(toggleBtn);
     head.appendChild(btnrow);
+    var btnrow2 = document.createElement('div');
+    btnrow2.className = 'btnrow';
+    btnrow2.appendChild(toggleBtn);
+    head.appendChild(btnrow2);
     list.appendChild(head);
     if (expandedVendor !== v) return;
     vpages.forEach(function (p) {
@@ -302,6 +326,8 @@ document.getElementById('headBackBtn').onclick = function () {
   stopCam();
   document.getElementById('camView').style.display = 'none';
   document.getElementById('photoView').style.display = 'none';
+  document.getElementById('pickView').style.display = 'none';
+  pickItems = []; pickCtx = null;
   document.getElementById('listView').style.display = 'block';
   this.style.display = 'none';
   loadList();
@@ -388,6 +414,142 @@ function openPhoto(p) {
 document.getElementById('photoRetakeBtn').onclick = function () {
   document.getElementById('photoView').style.display = 'none';
   openCam(cur);
+};
+
+var pickCtx = null, pickItems = [];
+function openPick(vpages) {
+  // 未撮影の最初のページから順に割り当てる（全部撮影済みなら先頭から＝撮り直し扱い）
+  var start = 0;
+  for (var i = 0; i < vpages.length; i++) {
+    if (!lastStatus[vpages[i].pageId]) { start = i; break; }
+    if (i === vpages.length - 1) start = 0;
+  }
+  pickCtx = { vendor: vpages[0].vendor, targets: vpages.slice(start) };
+  pickItems = [];
+  var inp = document.getElementById('pickInput');
+  inp.value = '';
+  inp.click();
+}
+function fileToJpeg_(file) {
+  if (window.createImageBitmap) {
+    return createImageBitmap(file, { imageOrientation: 'from-image' }).then(function (bmp) {
+      var scale = Math.min(1, 2000 / Math.max(bmp.width, bmp.height));
+      var c = document.createElement('canvas');
+      c.width = Math.round(bmp.width * scale); c.height = Math.round(bmp.height * scale);
+      c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+      if (bmp.close) bmp.close();
+      return c.toDataURL('image/jpeg', 0.85);
+    }).catch(function () { return fileToJpegImg_(file); });
+  }
+  return fileToJpegImg_(file);
+}
+function fileToJpegImg_(file) {
+  return new Promise(function (resolve, reject) {
+    var url = URL.createObjectURL(file);
+    var img = new Image();
+    img.onload = function () {
+      try {
+        var scale = Math.min(1, 2000 / Math.max(img.naturalWidth, img.naturalHeight));
+        var c = document.createElement('canvas');
+        c.width = Math.round(img.naturalWidth * scale); c.height = Math.round(img.naturalHeight * scale);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        resolve(c.toDataURL('image/jpeg', 0.85));
+      } catch (e) { URL.revokeObjectURL(url); reject(e); }
+    };
+    img.onerror = function () { URL.revokeObjectURL(url); reject(new Error('decode')); };
+    img.src = url;
+  });
+}
+function showPickView_() {
+  document.getElementById('listView').style.display = 'none';
+  document.getElementById('camView').style.display = 'none';
+  document.getElementById('photoView').style.display = 'none';
+  document.getElementById('pickView').style.display = 'block';
+  document.getElementById('headBackBtn').style.display = 'block';
+  window.scrollTo(0, 0);
+}
+function renderPick_() {
+  document.getElementById('pickTitle').textContent = pickCtx.vendor + '：選んだ順にページへ割り当てます。順番と中身を確認してください。';
+  var grid = document.getElementById('pickGrid');
+  grid.innerHTML = '';
+  pickItems.forEach(function (d, i) {
+    var t = pickCtx.targets[i];
+    var div = document.createElement('div');
+    div.className = 'pickitem';
+    var im = document.createElement('img'); im.src = d;
+    var lab = document.createElement('div'); lab.className = 'plabel';
+    lab.textContent = t.page + 'ページ目';
+    var del = document.createElement('button'); del.className = 'pdel'; del.textContent = '外す';
+    del.onclick = function () { pickItems.splice(i, 1); renderPick_(); };
+    lab.appendChild(del);
+    div.appendChild(im); div.appendChild(lab);
+    grid.appendChild(div);
+  });
+  var sb = document.getElementById('pickSendBtn');
+  sb.disabled = false;
+  sb.style.display = pickItems.length ? 'block' : 'none';
+  document.getElementById('pickRedoBtn').style.display = 'block';
+}
+document.getElementById('pickInput').addEventListener('change', function () {
+  var files = Array.prototype.slice.call(this.files || []);
+  this.value = '';
+  if (!files.length || !pickCtx) return;
+  showPickView_();
+  document.getElementById('pickMsg').textContent = '写真を読み込んでいます…';
+  document.getElementById('pickGrid').innerHTML = '';
+  document.getElementById('pickSendBtn').style.display = 'none';
+  var results = [], failed = 0, idx = 0;
+  function next() {
+    if (idx >= files.length) {
+      var notes = [];
+      if (failed) notes.push(failed + '枚は読み込めませんでした。');
+      if (results.length > pickCtx.targets.length) {
+        notes.push('ページ数より多い ' + (results.length - pickCtx.targets.length) + ' 枚は送れません。');
+        results = results.slice(0, pickCtx.targets.length);
+      }
+      pickItems = results;
+      renderPick_();
+      document.getElementById('pickMsg').textContent = notes.join('\n');
+      return;
+    }
+    var f = files[idx++];
+    fileToJpeg_(f).then(function (d) { results.push(d); next(); }).catch(function () { failed++; next(); });
+  }
+  next();
+});
+document.getElementById('pickSendBtn').onclick = function () {
+  var btn = this, msg = document.getElementById('pickMsg');
+  btn.disabled = true;
+  document.getElementById('pickRedoBtn').style.display = 'none';
+  var items = pickItems.slice(), targets = pickCtx.targets, vendor = pickCtx.vendor;
+  var i = 0;
+  function step() {
+    if (i >= items.length) {
+      msg.textContent = '受け付けました（' + items.length + '枚）。読み取りは自動で進みます。一覧に戻ります。';
+      setTimeout(function () { document.getElementById('headBackBtn').click(); }, 1200);
+      return;
+    }
+    msg.textContent = '送っています…（' + (i + 1) + '／' + items.length + '枚目）';
+    var t = targets[i];
+    api({ action: 'uploadPhoto', ym: ymCode(), store: STORE, vendor: vendor, page: t.page, image: items[i].split(',')[1] })
+      .then(function () {
+        var ck = STORE + ':' + ymCode();
+        if (listCache[ck] && t.pageId) listCache[ck].status[t.pageId] = '撮影済み';
+        i++; step();
+      })
+      .catch(function (e) {
+        msg.innerHTML = '<span class="err">' + (i + 1) + '枚目が送れませんでした：' + e.message + '</span>';
+        btn.disabled = false;
+      });
+  }
+  step();
+};
+document.getElementById('pickRedoBtn').onclick = function () {
+  pickItems = [];
+  var inp = document.getElementById('pickInput');
+  inp.value = '';
+  inp.click();
 };
 
 loadList();
