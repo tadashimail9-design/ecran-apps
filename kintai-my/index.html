@@ -54,9 +54,14 @@
   <div id="loginCard" class="card" style="display:none">
     <label for="nameInput">名前を入れてください（名簿の名前）</label>
     <input type="text" id="nameInput" autocomplete="name" placeholder="例：山田花子">
-    <button id="sendBtn">LINEにリンクを送る</button>
+    <button id="sendBtn">LINEにリンクと番号を送る</button>
     <div id="loginMsg" class="msg"></div>
-    <div class="foot">名前を入れると、あなたのLINEにログイン用のリンクが届きます。リンクをタップすると、このページで自分の記録が見られます（リンクは15分間有効です）。</div>
+    <div style="border-top:1px solid #e3e9ec; margin-top:14px; padding-top:12px;">
+      <label for="codeInput">LINEに届いた6桁の番号</label>
+      <input type="text" id="codeInput" inputmode="numeric" autocomplete="one-time-code" placeholder="例：123456">
+      <button id="codeBtn">番号でログイン</button>
+    </div>
+    <div class="foot">名前を入れると、あなたのLINEにログイン用のリンクと6桁の番号が届きます。リンクをタップするか、ホーム画面に追加したアプリでは番号を入力すると、自分の記録が見られます（リンク・番号は15分間有効です）。</div>
   </div>
 
   <div id="mainCard" style="display:none">
@@ -208,7 +213,7 @@ document.getElementById('sendBtn').addEventListener('click', function () {
   api({ action: 'myRequestLink', name: name }).then(function (res) {
     btn.disabled = false;
     if (res.ok) {
-      msg.textContent = 'LINEにリンクを送りました。LINEを開いて、リンクをタップしてください。';
+      msg.textContent = 'LINEにリンクと番号を送りました。リンクをタップするか、この画面に番号を入力してください。';
       msg.className = 'msg';
     } else {
       msg.textContent = res.error || '送れませんでした';
@@ -227,6 +232,29 @@ document.getElementById('nextBtn').addEventListener('click', function () { loadM
 document.getElementById('logoutBtn').addEventListener('click', function () {
   localStorage.removeItem(LS_KEY);
   showLogin('');
+});
+
+document.getElementById('codeBtn').addEventListener('click', function () {
+  var code = document.getElementById('codeInput').value.trim();
+  var btn = document.getElementById('codeBtn');
+  var msg = document.getElementById('loginMsg');
+  if (!code) { msg.textContent = '番号を入れてください'; msg.className = 'msg err'; return; }
+  btn.disabled = true;
+  msg.textContent = '確認しています…'; msg.className = 'msg';
+  api({ action: 'myExchangeCode', code: code }).then(function (res) {
+    btn.disabled = false;
+    if (res.ok) {
+      localStorage.setItem(LS_KEY, res.session);
+      loadMonth(ymNow());
+    } else {
+      msg.textContent = res.error || 'ログインできませんでした';
+      msg.className = 'msg err';
+    }
+  }).catch(function () {
+    btn.disabled = false;
+    msg.textContent = '通信に失敗しました。もう一度試してください';
+    msg.className = 'msg err';
+  });
 });
 
 (function init() {
