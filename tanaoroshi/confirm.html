@@ -100,18 +100,22 @@ function loadList() {
   api({ action: 'getReviewSummary', store: STORE, ym: ymCode() })
     .then(function (r) {
       if (!r.vendors.length) { msg.textContent = 'まだ読み取りが始まっていません。先に撮影ページで写真を送ってください。'; return; }
-      msg.textContent = '確認が要る業者を選んでください。';
+      msg.textContent = r.open
+        ? '業者を選んでください。数字は全部見られます。違うところは直してください。\n修正できるのは ' + r.deadlineLabel + ' までです。'
+        : '修正できる期間（' + r.deadlineLabel + 'まで）は終わりました。直すところがあれば事務所に連絡してください。';
       r.vendors.forEach(function (v) {
-        var need = v.review;
-        var badge = need > 0 ? '<span class="badge warn">確認 ' + need + '件</span>' : '<span class="badge done">確認ずみ</span>';
+        var badge;
+        if (v.review > 0) badge = '<span class="badge warn">確認 ' + v.review + '件</span>';
+        else if (v.done >= v.total) badge = '<span class="badge done">確認ずみ</span>';
+        else badge = '<span class="badge">全' + v.total + '品目</span>';
         var div = document.createElement('div');
         div.className = 'card vcard';
         div.innerHTML = '<div class="v">' + esc(v.vendor) + '</div>' + badge;
-        if (need > 0) div.onclick = function () { openVendor(v.vendor); };
+        div.onclick = function () { openVendor(v.vendor); };
         list.appendChild(div);
       });
       var want = qs.get('vendor');
-      if (want) { var hit = r.vendors.filter(function (v) { return v.vendor === want && v.review > 0; }); if (hit.length) openVendor(want); }
+      if (want) { var hit = r.vendors.filter(function (v) { return v.vendor === want; }); if (hit.length) openVendor(want); }
     })
     .catch(function (e) { msg.innerHTML = '<span class="err">読み込めませんでした：' + esc(e.message) + '</span>'; });
 }
@@ -119,20 +123,23 @@ function loadList() {
 function openVendor(vendor) {
   curVendor = vendor;
   var msg = document.getElementById('itemMsg'); msg.textContent = '';
-  document.getElementById('itemTitle').textContent = vendor + '：数字が合っているか見てください。違うところは直して、最後に「これで確定する」を押してください。';
+  document.getElementById('itemTitle').textContent = vendor + '：写真と数字を見比べてください。合っているものはそのまま、違うものは直して、最後に「これで確定する」を押してください。';
   api({ action: 'getReview', store: STORE, ym: ymCode(), vendor: vendor })
     .then(function (r) {
       curItems = r.items;
       var box = document.getElementById('itemList');
       box.innerHTML = '';
-      if (!r.items.length) { box.innerHTML = '<div class="msg">確認が要る品目はありません。</div>'; }
+      document.getElementById('submitBtn').disabled = !r.open;
+      if (!r.open) document.getElementById('itemMsg').textContent = '修正できる期間は終わりました。事務所に連絡してください。';
+      if (!r.items.length) { box.innerHTML = '<div class="msg">品目がありません。</div>'; }
       r.items.forEach(function (it, i) {
         var div = document.createElement('div');
         div.className = 'item';
         var meta = [];
         if (it.prevQty !== null) meta.push('前月：数量 ' + it.prevQty + (it.prevFrac !== null ? '・端数 ' + it.prevFrac : ''));
         if (it.qty === null && it.frac === null) meta.push('空欄でした（まだ数えていない？）');
-        div.innerHTML = '<div class="name">' + esc(it.name) + '</div>' +
+        var st = it.status === '要確認' ? ' <span class="badge warn">要確認</span>' : (it.status === '確定' ? ' <span class="badge done">確定ずみ</span>' : '');
+        div.innerHTML = '<div class="name">' + esc(it.name) + st + '</div>' +
           (meta.length ? '<div class="meta">' + esc(meta.join(' ／ ')) + '</div>' : '') +
           '<div class="inputs"><label>数量（' + esc(it.unit1 || '個') + '）<input type="number" inputmode="decimal" id="qty' + i + '" value="' + (it.qty === null ? '' : it.qty) + '"></label>' +
           '<label>端数（' + esc(it.unit2 || '') + '）<input type="number" inputmode="decimal" id="frac' + i + '" value="' + (it.frac === null ? '' : it.frac) + '"></label></div>';
