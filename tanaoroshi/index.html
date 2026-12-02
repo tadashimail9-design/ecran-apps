@@ -54,6 +54,7 @@
 </header>
 <main>
   <div id="listView">
+    <button class="bigbtn" id="confirmBtn" style="margin-top:0; margin-bottom:14px;">修正・確認ページを開く</button>
     <div class="monthbar">
       <button id="prevM">◀ 前月</button>
       <div class="ym" id="ymLabel"></div>
@@ -61,7 +62,6 @@
     </div>
     <div class="msg" id="listMsg">読み込み中…</div>
     <div id="pageList"></div>
-    <div class="links"><a href="confirm.html" id="confirmLink">修正・確認ページを開く（直すところがある時）</a></div>
   </div>
 
   <div id="camView">
@@ -94,7 +94,7 @@ var qs = new URLSearchParams(location.search);
 var STORE = qs.get('store') === 'kinoshou' ? 'kinoshou' : 'kannabe';
 var STORE_NAME = STORE === 'kinoshou' ? '喫茶グリル エクラン 木之庄店' : 'カフェ エクラン 神辺店';
 document.getElementById('storeName').textContent = STORE_NAME;
-document.getElementById('confirmLink').href = 'confirm.html?store=' + STORE;
+document.getElementById('confirmBtn').onclick = function () { location.href = 'confirm.html?store=' + STORE + '&ym=' + ymCode(); };
 
 var now = new Date();
 // 毎月3日までは先月分を最初に表示する（月末棚卸の撮影・撮り直しが月初に残るため。社長指示 2026-12-01）
@@ -198,10 +198,13 @@ function loadList() {
     document.getElementById('listMsg').textContent = '読み込み中…';
     document.getElementById('pageList').innerHTML = '';
   }
-  Promise.all([api({ action: 'getPages', store: STORE, ym: ymCode() }), api({ action: 'getReadStatus', store: STORE, ym: ymCode() })])
+  Promise.all([api({ action: 'getPages', store: STORE, ym: ymCode() }), api({ action: 'getReadStatus', store: STORE, ym: ymCode() }), api({ action: 'getReviewSummary', store: STORE, ym: ymCode() })])
     .then(function (rs) {
       var fresh = { pages: rs[0].pages, status: rs[1].status || {} };
       listCache[ck] = fresh;
+      var need = 0;
+      (rs[2].vendors || []).forEach(function (v) { need += v.review || 0; });
+      document.getElementById('confirmBtn').textContent = need > 0 ? '修正・確認ページを開く（直すところ ' + need + '件）' : '修正・確認ページを開く';
       if (document.getElementById('listView').style.display !== 'none') renderPages(fresh.pages, fresh.status);
     })
     .catch(function (e) {
