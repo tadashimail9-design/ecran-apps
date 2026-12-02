@@ -88,6 +88,25 @@
       </div>
     </div>
 
+
+    <h2>明細を直す（事務所用）</h2>
+    <div class="card">
+      <div class="msg" style="padding-top:0;">3日までに決まらなかった分や、電話で店舗に確認した分を、ここで直接直して確定できます。直した内容は変更履歴に残ります。</div>
+      <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:10px;">
+        <select id="detStoreSel"><option value="kannabe">神辺店</option><option value="kinoshou">木之庄店</option></select>
+        <select id="detVendorSel"></select>
+        <button class="sub" id="detOpenBtn">明細を開く</button>
+      </div>
+      <div style="overflow-x:auto;">
+      <table id="detTable">
+        <thead><tr><th>品名</th><th style="width:90px;">状態</th><th style="width:110px;">数量</th><th style="width:110px;">端数</th><th style="width:110px; text-align:right;">金額（現在）</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      </div>
+      <div style="margin-top:10px;"><button id="detSaveBtn" disabled>保存して確定する</button></div>
+      <div class="msg" id="detMsg"></div>
+    </div>
+
     <h2>棚卸額のチェック</h2>
     <div class="card">
       <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:10px;">
@@ -152,7 +171,7 @@ function api(body) {
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 function ymStr() { return String(Math.floor(ym / 100)) + '年' + (ym % 100) + '月分'; }
 function ymCode() { return String(ym); }
-function shiftMonth(d) { var y = Math.floor(ym / 100), m = ym % 100 + d; if (m < 1) { y--; m = 12; } if (m > 12) { y++; m = 1; } ym = y * 100 + m; loadStatus(); loadHealth(); }
+function shiftMonth(d) { var y = Math.floor(ym / 100), m = ym % 100 + d; if (m < 1) { y--; m = 12; } if (m > 12) { y++; m = 1; } ym = y * 100 + m; loadStatus(); loadHealth(); loadDetVendors(); }
 document.getElementById('prevM').onclick = function () { shiftMonth(-1); };
 document.getElementById('nextM').onclick = function () { shiftMonth(1); };
 
@@ -413,6 +432,55 @@ document.getElementById('targetSave').onclick = function () {
     .catch(function (e) { alert(e.message); });
 };
 
+
+var detItems = [];
+function loadDetVendors() {
+  var store = document.getElementById('detStoreSel').value;
+  api({ action: 'getReviewSummary', store: store, ym: ymCode() }).then(function (r) {
+    var sel = document.getElementById('detVendorSel');
+    var cur = sel.value;
+    sel.innerHTML = r.vendors.map(function (v) { return '<option' + (v.vendor === cur ? ' selected' : '') + '>' + esc(v.vendor) + '</option>'; }).join('');
+  }).catch(function () {});
+}
+function openDet() {
+  var store = document.getElementById('detStoreSel').value;
+  var vendor = document.getElementById('detVendorSel').value;
+  var msg = document.getElementById('detMsg');
+  if (!vendor) { msg.textContent = '業者がありません。'; return; }
+  msg.textContent = '読み込み中…';
+  api({ action: 'adminGetDetails', store: store, ym: ymCode(), vendor: vendor }).then(function (r) {
+    detItems = r.items;
+    var tb = document.querySelector('#detTable tbody');
+    tb.innerHTML = '';
+    detItems.forEach(function (it, i) {
+      var tr = document.createElement('tr');
+      tr.innerHTML = '<td>' + esc(it.name) + '<div style="color:#888; font-size:12px;">単価 ' + (it.price === null ? '—' : it.price) + '／前月 数量' + (it.prevQty === null ? '—' : it.prevQty) + '・端数' + (it.prevFrac === null ? '—' : it.prevFrac) + '</div></td>' +
+        '<td>' + esc(it.status) + '</td>' +
+        '<td><input class="num" id="detQty' + i + '" type="number" inputmode="decimal" value="' + (it.qty === null ? '' : it.qty) + '"></td>' +
+        '<td><input class="num" id="detFrac' + i + '" type="number" inputmode="decimal" value="' + (it.frac === null ? '' : it.frac) + '"></td>' +
+        '<td style="text-align:right;">' + (it.amount || 0).toLocaleString('ja-JP') + '円</td>';
+      tb.appendChild(tr);
+    });
+    document.getElementById('detSaveBtn').disabled = false;
+    msg.textContent = vendor + '：' + detItems.length + '品目。直すところだけ書き換えて「保存して確定する」を押してください。';
+  }).catch(function (e) { msg.innerHTML = '<span class="err">' + esc(e.message) + '</span>'; });
+}
+document.getElementById('detStoreSel').onchange = loadDetVendors;
+document.getElementById('detOpenBtn').onclick = openDet;
+document.getElementById('detSaveBtn').onclick = function () {
+  var store = document.getElementById('detStoreSel').value;
+  var vendor = document.getElementById('detVendorSel').value;
+  var msg = document.getElementById('detMsg');
+  var items = detItems.map(function (it, i) {
+    return { name: it.name, qty: document.getElementById('detQty' + i).value, frac: document.getElementById('detFrac' + i).value };
+  });
+  msg.textContent = '保存しています…';
+  api({ action: 'adminSubmitDetails', store: store, ym: ymCode(), vendor: vendor, items: items, by: '管理画面' })
+    .then(function (r) { msg.textContent = '保存しました（' + r.fixed + '件を確定）。'; openDet(); loadStatus(); })
+    .catch(function (e) { msg.innerHTML = '<span class="err">' + esc(e.message) + '</span>'; });
+};
+
+loadDetVendors();
 loadStatus(); loadMaster(); loadHealth();
 </script>
 </body>
