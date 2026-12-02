@@ -84,6 +84,10 @@
     <div class="msg" id="photoTitle"></div>
     <img id="photoImg" style="width:100%; border-radius:12px; background:#ddd;">
     <div class="actions">
+    <div class="btnrow">
+      <button class="bigbtn sub" id="photoPrevBtn" style="margin-top:0; display:none;">◀ 前のページ</button>
+      <button class="bigbtn sub" id="photoNextBtn" style="margin-top:0; display:none;">次のページ ▶</button>
+    </div>
     <button class="bigbtn" id="photoRetakeBtn">撮り直す</button>
     </div>
     <div class="msg" id="photoMsg"></div>
@@ -367,6 +371,13 @@ function openPhoto(p) {
   document.getElementById('photoView').style.display = 'block';
   document.getElementById('headBackBtn').style.display = 'block';
   document.getElementById('photoTitle').textContent = p.vendor + '（' + p.pages + 'ページ中の' + p.page + 'ページ目）の写真です。文字が読めるか確認してください。';
+  var vp = allPages.filter(function (x) { return x.vendor === p.vendor && lastStatus[x.pageId]; }).sort(function (a, b) { return a.page - b.page; });
+  var pidx = -1; vp.forEach(function (x, i) { if (x.pageId === p.pageId) pidx = i; });
+  var pv = pidx > 0 ? vp[pidx - 1] : null, nx = (pidx >= 0 && pidx < vp.length - 1) ? vp[pidx + 1] : null;
+  var pb = document.getElementById('photoPrevBtn'), nb2 = document.getElementById('photoNextBtn');
+  pb.style.display = pv ? 'block' : 'none'; nb2.style.display = nx ? 'block' : 'none';
+  pb.onclick = function () { if (pv) openPhoto(pv); };
+  nb2.onclick = function () { if (nx) openPhoto(nx); };
   var img = document.getElementById('photoImg'), msg = document.getElementById('photoMsg');
   img.removeAttribute('src'); msg.textContent = '読み込み中…';
   api({ action: 'getPhoto', pageId: p.pageId })
