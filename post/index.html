@@ -17,7 +17,6 @@
   #headBackBtn { margin-left: auto; font-size: 15px; font-weight: 700; padding: 9px 14px; border-radius: 10px; border: 1.5px solid #fff; background: transparent; color: #fff; white-space: nowrap; cursor: pointer; }
   main { padding: 14px 14px 40px; max-width: 760px; margin: 0 auto; }
   #camView { display: none; }
-  video { width: 100%; border-radius: 12px; background: #000; height: 76vh; object-fit: cover; }
   #preview { width: 100%; border-radius: 12px; max-height: 74vh; object-fit: contain; background: #ddd; }
   .actions { position: -webkit-sticky; position: sticky; bottom: 0; background: #f7f0e8; padding-top: 4px; padding-bottom: 10px; z-index: 5; }
   .bigbtn { display: block; width: 100%; font-size: 19px; font-weight: 700; padding: 16px; border: none; border-radius: 14px; background: #a33327; color: #fff; margin-top: 12px; cursor: pointer; }
@@ -49,13 +48,11 @@
   </div>
 
   <div id="camView">
-    <div class="msg" id="camTitle">ページ全体が入るように撮ってください。用紙ごとに分けて送ってください（複数ページある場合は、1枚送ってから「次のページを撮る」で続けて撮れます）。</div>
-    <video id="video" playsinline autoplay muted></video>
+    <div class="msg" id="camTitle">「カメラを開く」を押すとカメラが開きます。ページ全体が入るように撮ってください。用紙ごとに分けて送ってください（複数ページある場合は、1枚送ってから「次のページを撮る」で続けて撮れます）。</div>
     <canvas id="canvas" style="display:none"></canvas>
     <img id="preview" style="display:none">
     <div class="actions">
-    <button class="bigbtn" id="shotBtn">📷 撮る</button>
-    <button class="bigbtn sub" id="fileBtn" style="display:none">カメラアプリで撮る</button>
+    <button class="bigbtn" id="fileBtn">📷 カメラを開く</button>
     <input type="file" id="fileIn" accept="image/*" capture="environment" style="display:none">
     <button class="bigbtn" id="sendBtn" style="display:none">送る</button>
     <button class="bigbtn" id="nextPageBtn" style="display:none">次のページを撮る</button>
@@ -72,7 +69,7 @@ var STORE_NAME = STORE === 'kinoshou' ? '喫茶グリル エクラン 木之庄�
 document.getElementById('storeName').textContent = STORE_NAME;
 if (STORE === 'kinoshou') document.getElementById('fujiLine').style.display = 'none';
 
-var stream = null, photoData = null, sentCount = 0;
+var photoData = null, sentCount = 0;
 
 function ymCode() { var n = new Date(); if (n.getDate() <= 3) n.setMonth(n.getMonth() - 1); return String(n.getFullYear()) + ('0' + (n.getMonth() + 1)).slice(-2); }
 function api(body) {
@@ -80,43 +77,16 @@ function api(body) {
     .then(function (r) { return r.json(); })
     .then(function (j) { if (!j.ok) throw new Error(j.error || 'エラー'); return j; });
 }
-function startCam_() {
-  var video = document.getElementById('video');
-  video.style.display = 'block';
-  if (stream && video.srcObject) return;
-  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-    document.getElementById('shotBtn').style.display = 'none';
-    document.getElementById('fileBtn').style.display = 'block';
-    document.getElementById('camMsg').textContent = 'この開き方ではカメラ映像が使えません。下の「カメラアプリで撮る」から撮ってください。';
-    return;
-  }
-  var cmsg = document.getElementById('camMsg');
-  navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1080 }, height: { ideal: 1440 } }, audio: false })
-    .then(function (s) { stream = s; video.srcObject = s; })
-    .catch(function () {
-      navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false })
-        .then(function (s) { stream = s; video.srcObject = s; })
-        .catch(function (e) {
-          document.getElementById('shotBtn').style.display = 'none';
-          document.getElementById('fileBtn').style.display = 'block';
-          cmsg.textContent = 'カメラ映像が使えませんでした。下の「カメラアプリで撮る」から撮ってください。';
-        });
-    });
-}
-function stopCam() { if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; } }
+function openCamera_() { document.getElementById('fileIn').click(); }
 function backToCam_() {
   photoData = null;
   document.getElementById('preview').style.display = 'none';
-  document.getElementById('video').style.display = 'block';
-  document.getElementById('shotBtn').style.display = 'block';
+  document.getElementById('fileBtn').style.display = 'block';
   document.getElementById('sendBtn').style.display = 'none';
   document.getElementById('nextPageBtn').style.display = 'none';
   document.getElementById('retakeBtn').style.display = 'none';
   document.getElementById('camMsg').textContent = '';
-  if (!stream) {
-    document.getElementById('shotBtn').style.display = 'none';
-    document.getElementById('fileBtn').style.display = 'block';
-  }
+  openCamera_();
 }
 
 document.getElementById('startBtn').onclick = function () {
@@ -125,29 +95,11 @@ document.getElementById('startBtn').onclick = function () {
   document.getElementById('camView').style.display = 'block';
   document.getElementById('headBackBtn').style.display = 'block';
   backToCam_();
-  startCam_();
 };
 document.getElementById('headBackBtn').onclick = function () {
-  stopCam();
   document.getElementById('camView').style.display = 'none';
   document.getElementById('homeView').style.display = 'block';
   this.style.display = 'none';
-};
-document.getElementById('shotBtn').onclick = function () {
-  var video = document.getElementById('video'), canvas = document.getElementById('canvas');
-  var w = video.videoWidth, h = video.videoHeight;
-  if (!w) return;
-  var scale = Math.min(1, 2000 / Math.max(w, h));
-  canvas.width = Math.round(w * scale); canvas.height = Math.round(h * scale);
-  canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
-  photoData = canvas.toDataURL('image/jpeg', 0.85);
-  var prev = document.getElementById('preview');
-  prev.src = photoData; prev.style.display = 'block';
-  video.style.display = 'none';
-  document.getElementById('shotBtn').style.display = 'none';
-  var sb = document.getElementById('sendBtn');
-  sb.style.display = 'block'; sb.disabled = false; sb.textContent = '送る';
-  document.getElementById('retakeBtn').style.display = 'block';
 };
 document.getElementById('fileBtn').onclick = function () { document.getElementById('fileIn').click(); };
 document.getElementById('fileIn').onchange = function () {
@@ -166,8 +118,6 @@ document.getElementById('fileIn').onchange = function () {
     photoData = canvas.toDataURL('image/jpeg', 0.85);
     var prev = document.getElementById('preview');
     prev.src = photoData; prev.style.display = 'block';
-    document.getElementById('video').style.display = 'none';
-    document.getElementById('shotBtn').style.display = 'none';
     document.getElementById('fileBtn').style.display = 'none';
     var sb = document.getElementById('sendBtn');
     sb.style.display = 'block'; sb.disabled = false; sb.textContent = '送る';
