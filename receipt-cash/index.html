@@ -35,7 +35,7 @@
 
 <div class="card"><label class="label">要確認レシート（その他の科目）</label><p class="hint">基本の科目回答はLINEで行えます。その他の勘定科目を選ぶ場合だけ、こちらを使います。</p><button class="secondary" id="loadReviews">今月度の要確認を表示</button><div id="reviews"></div></div>
 
-<div class="footer">提出完了の報告と弥生会計の取込完了は、事務AI自動化グループLINEから操作します。</div>
+<div class="footer">弥生会計の取込完了は、事務AI自動化グループLINEから操作します。提出完了は、この画面からでもLINEからでもできます。</div>
 </div>
 <script>
 'use strict';
@@ -154,18 +154,26 @@ $('registerAll').addEventListener('click',function(){
 <script>
 'use strict';
 /* ===== 月次の確認・要確認（経費レシート本体と同じ機能） ===== */
+function renderSubmit_(r){
+  var b=$('submitMonth');if(!b)return;
+  if(r&&r.submitted){b.textContent='提出済み';b.disabled=true;b.style.opacity='.55';}
+  else{b.textContent='提出完了にする';b.disabled=false;b.style.opacity='';}
+}
 $('submitMonth').addEventListener('click',function(){
   var ym=$('month').value;
   if(!ym){$('status').textContent='対象月を選んでください';return;}
   if(!confirm(ym+'分を提出完了にします。よろしいですか？'))return;
+  var b=$('submitMonth');b.disabled=true;b.textContent='記録しています…';
   api({action:'submitMonth',month:ym}).then(function(r){
     $('status').textContent=r.month+'／提出状況：'+(r.submitted?'提出完了':'未完了')+'（記録しました）';
+    renderSubmit_(r);
     $('check').click();
-  }).catch(function(e){$('status').textContent='提出完了の記録に失敗：'+e.message;});
+  }).catch(function(e){$('status').textContent='提出完了の記録に失敗：'+e.message;b.disabled=false;b.textContent='提出完了にする';});
 });
 $('check').addEventListener('click',function(){
   api({action:'getMonthStatus',month:$('month').value}).then(function(r){
     $('status').textContent=r.month+'／全'+r.all+'件・確定'+r.ready+'件・要確認'+r.review+'件・処理中'+r.pending+'件\n提出状況：'+(r.submitted?'提出完了':'未完了')+(r.csvUrl?'\nCSV完成：'+r.csvUrl:'');
+    renderSubmit_(r);
     var box=$('statusItems');box.replaceChildren();
     (r.items||[]).forEach(function(it){
       var div=document.createElement('div');div.style.cssText='padding:9px 0;border-top:1px solid #ddeae5;font-size:14px;display:flex;align-items:flex-start';
