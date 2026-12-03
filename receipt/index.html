@@ -195,7 +195,11 @@ document.getElementById('sendAll').onclick = function () {
   targets.forEach(function (t) {
     chain = chain.then(function () {
       t.st.textContent = '送っています…';
-      return api({ action: 'uploadReceipt', image: t.b64, mime: 'image/jpeg' }).then(function () {
+      var attempt = function () { return api({ action: 'uploadReceipt', image: t.b64, mime: 'image/jpeg' }); };
+      return attempt().catch(function () {
+        t.st.textContent = 'つながらなかったので、もう一度送っています…';
+        return new Promise(function (res) { setTimeout(res, 3000); }).then(attempt);
+      }).then(function () {
         sent++;
         sendStatus.textContent = '送っています… ' + sent + '/' + total + '枚';
         t.state = 'done';
