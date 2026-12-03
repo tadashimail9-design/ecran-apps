@@ -434,7 +434,7 @@ function persistDragOrder_() {
     });
     if (next) tb.insertBefore(dragTr, next); else tb.appendChild(dragTr);
   }
-  // マウス（PC）
+  // マウス（PC）: 移動の受け取りは document 全体で行う（ハンドルへの捕捉だと環境により動かないため）
   tb.addEventListener('pointerdown', function (e) {
     if (!sortMode || e.pointerType === 'touch') return;
     var h = e.target.closest ? e.target.closest('.draghandle') : null;
@@ -442,18 +442,17 @@ function persistDragOrder_() {
     e.preventDefault();
     var dragTr = h.closest('tr');
     dragTr.classList.add('dragging');
-    try { h.setPointerCapture(e.pointerId); } catch (err) {}
     var onMove = function (ev) { swapTo(dragTr, ev.clientY); };
     var onUp = function () {
-      h.removeEventListener('pointermove', onMove);
-      h.removeEventListener('pointerup', onUp);
-      h.removeEventListener('pointercancel', onUp);
+      document.removeEventListener('pointermove', onMove);
+      document.removeEventListener('pointerup', onUp);
+      document.removeEventListener('pointercancel', onUp);
       dragTr.classList.remove('dragging');
       persistDragOrder_();
     };
-    h.addEventListener('pointermove', onMove);
-    h.addEventListener('pointerup', onUp);
-    h.addEventListener('pointercancel', onUp);
+    document.addEventListener('pointermove', onMove);
+    document.addEventListener('pointerup', onUp);
+    document.addEventListener('pointercancel', onUp);
   });
   // 指（スマホ・タブレット）: touchmove を止めてスクロールに奪われないようにする
   tb.addEventListener('touchstart', function (e) {
