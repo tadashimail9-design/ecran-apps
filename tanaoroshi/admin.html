@@ -80,8 +80,10 @@
       </div>
       <div class="closebtns" style="margin-top:8px;">
         <button id="finBtn">神辺店を確定する</button>
+        <button id="unfinBtn" class="sub" style="display:none">修正する（確定を取り消す）</button>
         <button id="makeCsv">弥生CSVを作る（両店）</button>
       </div>
+      <div class="msg" id="finState"></div>
       <div class="msg" id="closeMsg"></div>
       <div class="msg">店舗の確認が終わらない時は、修正・確認ページから代わりに確定できます：</div>
       <div style="margin-top:8px">
@@ -193,6 +195,17 @@ function renderClose() {
   if (lastStatusData) document.getElementById('statusBox').innerHTML = statLine(name, lastStatusData[sel]);
   if (lastVendorData) document.getElementById('vendorBox').innerHTML = vendorTable(name, sel, lastVendorData[sel]);
   document.getElementById('finBtn').textContent = name + 'を確定する';
+  var fin = lastStatusData && lastStatusData[sel];
+  var finBtn = document.getElementById('finBtn'), unfinBtn = document.getElementById('unfinBtn'), finState = document.getElementById('finState');
+  if (fin && fin.finalized) {
+    finBtn.style.display = 'none';
+    unfinBtn.style.display = '';
+    finState.innerHTML = '<b>' + esc(name) + 'は確定済みです</b>（金額（税抜）' + (fin.finalAmount || 0).toLocaleString('ja-JP') + '円）';
+  } else {
+    finBtn.style.display = '';
+    unfinBtn.style.display = 'none';
+    finState.textContent = '';
+  }
 }
 function loadStatus() {
   document.getElementById('ymLabel').textContent = ymStr();
@@ -296,6 +309,16 @@ document.getElementById('finBtn').onclick = function () {
   closeAction('finalizeMonth', sel, closeStoreName_() + 'の確定');
 };
 document.getElementById('makeCsv').onclick = function () { closeAction('makeCsv', null, '弥生CSVの作成'); };
+document.getElementById('unfinBtn').onclick = function () {
+  var sel = document.getElementById('closeStoreSel').value, name = closeStoreName_();
+  if (!confirm(name + 'の確定を取り消しますか？\n取り消すと、明細を直せるようになります。直したあとは、もう一度「確定する」を押してください。')) return;
+  var msg = document.getElementById('closeMsg');
+  msg.textContent = name + 'の確定取消中…';
+  api({ action: 'unfinalizeMonth', ym: ymCode(), store: sel, by: '管理画面' }).then(function () {
+    msg.textContent = name + 'の確定を取り消しました。明細を直せます。';
+    loadStatus();
+  }).catch(function (e) { msg.innerHTML = '<span class="err">' + esc(e.message) + '</span>'; });
+};
 
 function curStore() { return document.getElementById('storeSel').value; }
 function curVendor() { return document.getElementById('vendorSel').value; }
