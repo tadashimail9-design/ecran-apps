@@ -31,7 +31,7 @@
   <div id="tray"></div>
 </div>
 
-<div class="card"><label class="label">月次の確認</label><input id="month" type="month"><button class="secondary" id="check" style="margin-top:10px">登録・確認状況を見る</button><p id="status" class="message"></p><div id="statusItems"></div><button class="secondary" id="extraCsv" style="margin-top:10px">追加CSVを作成（締め済みの月）</button><p class="hint">締めが終わった月に、あとから届いて確定したレシートがある場合、その分だけの追加CSVを作ります。</p><p id="extraResult" class="message"></p></div>
+<div class="card"><label class="label">月次の確認</label><input id="month" type="month"><button class="secondary" id="check" style="margin-top:10px">登録・確認状況を見る</button><p id="status" class="message"></p><div id="statusItems"></div><button class="secondary" id="submitMonth" style="margin-top:10px">提出完了にする</button><p class="hint">LINEの「提出完了」ボタンと同じです。確認が終わったら押してください。押すとLINEにも記録のお知らせが届きます。</p><button class="secondary" id="extraCsv" style="margin-top:10px">追加CSVを作成（締め済みの月）</button><p class="hint">締めが終わった月に、あとから届いて確定したレシートがある場合、その分だけの追加CSVを作ります。</p><p id="extraResult" class="message"></p></div>
 
 <div class="card"><label class="label">要確認レシート（その他の科目）</label><p class="hint">基本の科目回答はLINEで行えます。その他の勘定科目を選ぶ場合だけ、こちらを使います。</p><button class="secondary" id="loadReviews">今月度の要確認を表示</button><div id="reviews"></div></div>
 
@@ -154,6 +154,15 @@ $('registerAll').addEventListener('click',function(){
 <script>
 'use strict';
 /* ===== 月次の確認・要確認（経費レシート本体と同じ機能） ===== */
+$('submitMonth').addEventListener('click',function(){
+  var ym=$('month').value;
+  if(!ym){$('status').textContent='対象月を選んでください';return;}
+  if(!confirm(ym+'分を提出完了にします。よろしいですか？'))return;
+  api({action:'submitMonth',month:ym}).then(function(r){
+    $('status').textContent=r.month+'／提出状況：'+(r.submitted?'提出完了':'未完了')+'（記録しました）';
+    $('check').click();
+  }).catch(function(e){$('status').textContent='提出完了の記録に失敗：'+e.message;});
+});
 $('check').addEventListener('click',function(){
   api({action:'getMonthStatus',month:$('month').value}).then(function(r){
     $('status').textContent=r.month+'／全'+r.all+'件・確定'+r.ready+'件・要確認'+r.review+'件・処理中'+r.pending+'件\n提出状況：'+(r.submitted?'提出完了':'未完了')+(r.csvUrl?'\nCSV完成：'+r.csvUrl:'');
