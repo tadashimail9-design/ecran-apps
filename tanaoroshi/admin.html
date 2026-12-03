@@ -23,6 +23,10 @@
   th { background: #faf7f2; }
   td input { width: 100%; padding: 6px; font-size: 14px; }
   #masterTable { min-width: 780px; }
+  #masterTable th.dragcol, #masterTable td.dragcell { display: none; width: 34px; text-align: center; }
+  #masterTable.sorting th.dragcol, #masterTable.sorting td.dragcell { display: table-cell; }
+  .draghandle { cursor: grab; font-size: 19px; color: #8a7a63; padding: 6px 4px; touch-action: none; user-select: none; -webkit-user-select: none; }
+  tr.dragging { background: #fdf3e3; outline: 2px solid #c98f2e; }
   td input.num { text-align: right; }
   .msg { font-size: 15px; line-height: 1.6; white-space: pre-wrap; padding: 8px 0; }
   .err { color: #b3261e; }
@@ -135,10 +139,11 @@
         <select id="storeSel"><option value="kannabe">神辺店</option><option value="kinoshou">木之庄店</option></select>
         <select id="vendorSel"></select>
         <button class="sub" id="applyOrderBtn">「順番」どおりに並べ替える</button>
+        <button class="sub" id="sortModeBtn">並び替え（ドラッグ）</button>
       </div>
       <div style="overflow-x:auto;">
       <table id="masterTable">
-        <thead><tr><th style="width:56px;">順番</th><th>品名</th><th style="width:90px;">単価</th><th style="width:70px;">単位</th><th style="width:70px;">内容量</th><th style="width:70px;">端数単位</th><th style="width:70px;">適正数</th><th style="width:70px;">風袋</th><th style="width:150px;">操作</th></tr></thead>
+        <thead><tr><th class="dragcol"></th><th style="width:56px;">順番</th><th>品名</th><th style="width:90px;">単価</th><th style="width:70px;">単位</th><th style="width:70px;">内容量</th><th style="width:70px;">端数単位</th><th style="width:70px;">適正数</th><th style="width:70px;">風袋</th><th style="width:150px;">操作</th></tr></thead>
         <tbody></tbody>
       </table>
       </div>
@@ -341,7 +346,9 @@ function renderMaster() {
   masterItems.filter(function (it) { return it.vendor === v; }).forEach(function (it) {
     var tr = document.createElement('tr');
     if (it.status === '停止') tr.className = 'stopped';
+    tr.dataset.srow = it.row;
     tr.innerHTML =
+      '<td class="dragcell"><span class="draghandle" title="ドラッグで並び替え">≡</span></td>' +
       '<td><input class="num" data-k="order" value="' + esc(it.order === null ? '' : it.order) + '"></td>' +
       '<td><input data-k="name" value="' + esc(it.name) + '"></td>' +
       '<td><input class="num" data-k="price" type="number" value="' + esc(it.price === null ? '' : it.price) + '"></td>' +
@@ -385,6 +392,72 @@ document.getElementById('applyOrderBtn').onclick = function () {
     .then(function () { document.getElementById('masterMsg').textContent = '順番どおりに並べ替えました。'; loadMaster(); })
     .catch(function (e) { document.getElementById('masterMsg').innerHTML = '<span class="err">' + esc(e.message) + '</span>'; });
 };
+// ドラッグで並び替え（左端の「≡」を掴んで上下へ。離すと順番を保存する）
+var sortMode = false;
+document.getElementById('sortModeBtn').onclick = function () {
+  sortMode = !sortMode;
+  document.getElementById('masterTable').classList.toggle('sorting', sortMode);
+  this.textContent = sortMode ? '並び替えを終わる' : '並び替え（ドラッグ）';
+  document.getElementById('masterMsg').textContent = sortMode ? '左端の「≡」を掴んで上下に動かしてください。離すと、その順番で保存されます。' : '';
+};
+function persistDragOrder_() {
+  var tb = document.querySelector('#masterTable tbody');
+  var changed = [];
+  Array.prototype.forEach.call(tb.children, function (tr, idx) {
+    var inp = tr.querySelector('[data-k="order"]');
+    if (!inp) return;
+    if (Number(inp.value) !== idx + 1) {
+      inp.value = idx + 1;
+      var fields = {};
+      tr.querySelectorAll('input').forEach(function (ip) {
+        var k = ip.getAttribute('data-k'), val = ip.value;
+        fields[k] = (k === 'name' || k === 'unit1' || k === 'unit2') ? val : (val === '' ? '' : Number(val));
+      });
+      changed.push({ row: Number(tr.dataset.srow), fields: fields });
+    }
+  });
+  if (!changed.length) return;
+  document.getElementById('masterMsg').textContent = '並び替えを保存しています…';
+  var chain = Promise.resolve();
+  changed.forEach(function (c) {
+    chain = chain.then(function () {
+      return api({ action: 'updateMasterItem', store: curStore(), row: c.row, fields: c.fields, by: '管理画面' });
+    });
+  });
+  chain.then(function () {
+    document.getElementById('masterMsg').textContent = '並び替えを保存しました。';
+    loadMaster();
+  }).catch(function (e) { document.getElementById('masterMsg').innerHTML = '<span class="err">' + esc(e.message) + '</span>'; });
+}
+document.querySelector('#masterTable tbody').addEventListener('pointerdown', function (e) {
+  if (!sortMode) return;
+  var h = e.target.closest ? e.target.closest('.draghandle') : null;
+  if (!h) return;
+  e.preventDefault();
+  var dragTr = h.closest('tr');
+  var tb = dragTr.parentNode;
+  dragTr.classList.add('dragging');
+  try { h.setPointerCapture(e.pointerId); } catch (err) {}
+  var onMove = function (ev) {
+    var y = ev.clientY, next = null;
+    Array.prototype.forEach.call(tb.children, function (r) {
+      if (next || r === dragTr) return;
+      var rect = r.getBoundingClientRect();
+      if (y < rect.top + rect.height / 2) next = r;
+    });
+    if (next) tb.insertBefore(dragTr, next); else tb.appendChild(dragTr);
+  };
+  var onUp = function () {
+    h.removeEventListener('pointermove', onMove);
+    h.removeEventListener('pointerup', onUp);
+    h.removeEventListener('pointercancel', onUp);
+    dragTr.classList.remove('dragging');
+    persistDragOrder_();
+  };
+  h.addEventListener('pointermove', onMove);
+  h.addEventListener('pointerup', onUp);
+  h.addEventListener('pointercancel', onUp);
+});
 document.getElementById('addBtn').onclick = function () {
   var name = document.getElementById('addName').value.trim();
   if (!name) { document.getElementById('masterMsg').textContent = '品名を入れてください。'; return; }
