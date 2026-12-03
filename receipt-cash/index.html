@@ -13,7 +13,7 @@
 <link rel="icon" type="image/png" href="icon.png">
 <style>
 :root{font-family:system-ui,-apple-system,"Hiragino Kaku Gothic ProN",sans-serif;color:#182f2d;background:#edf4f2}*{box-sizing:border-box}body{margin:0;padding:12px}.wrap{max-width:520px;margin:auto}header{padding:14px 4px 18px}h1{font-size:21px;margin:0 0 5px}.sub{font-size:13px;color:#57716c}.card{background:#fff;border-radius:15px;padding:16px;margin-bottom:12px;box-shadow:0 4px 18px #16332c12}.label{font-size:13px;font-weight:700;margin:14px 0 6px;display:block}select,input[type=month],input[type=date],input[type=number]{width:100%;padding:12px;border:1px solid #b9cdc7;border-radius:10px;background:white;font-size:16px}.selects{display:grid;grid-template-columns:1fr 1fr;gap:10px}.selects .span{grid-column:1/-1}.hint{font-size:12px;color:#58746c;margin-top:8px}button{width:100%;border:0;border-radius:11px;padding:14px;font-size:16px;font-weight:bold;background:#0f765c;color:#fff;cursor:pointer}button:disabled{opacity:.45}.secondary{background:#e6efec;color:#165e4b}.message{font-size:14px;white-space:pre-wrap;color:#215447}.error{color:#b32727}.bar{height:7px;background:#dbece5;border-radius:999px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:#159a73;transition:width .2s}
-#camWrap{background:#10312a;border-radius:13px;overflow:hidden}video{width:100%;display:block;background:#10312a;max-height:32vh;max-height:32dvh;object-fit:contain}.shutter{margin-top:10px;background:#c2410c}.trayItem{border:1px solid #ddeae5;border-radius:12px;padding:10px;margin-top:10px}.trayItem img{width:100%;max-height:190px;object-fit:contain;background:#f5fbf7;border:1px solid #ddeae5;border-radius:10px}.trayItem .row3{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.trayItem .row3 .span{grid-column:1/-1}.trayItem .acts{display:flex;gap:8px;margin-top:10px}.trayItem .acts button{padding:10px;font-size:14px}.st{font-size:13px;font-weight:700;margin-top:8px}.st.ok{color:#0f765c}.st.ng{color:#b32727}.footer{margin:22px 0;font-size:12px;color:#637972;text-align:center}
+#camWrap{background:#10312a;border-radius:13px;overflow:hidden}video{width:100%;display:block;background:#10312a;max-height:30vh;max-height:30dvh;object-fit:contain}.shutter{margin-top:10px;background:#c2410c}.trayItem{border:1px solid #ddeae5;border-radius:12px;padding:10px;margin-top:10px}.trayItem img{width:100%;max-height:190px;object-fit:contain;background:#f5fbf7;border:1px solid #ddeae5;border-radius:10px}.trayItem .row3{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.trayItem .row3 .span{grid-column:1/-1}.trayItem .acts{display:flex;gap:8px;margin-top:10px}.trayItem .acts button{padding:10px;font-size:14px}.st{font-size:13px;font-weight:700;margin-top:8px}.st.ok{color:#0f765c}.st.ng{color:#b32727}.footer{margin:22px 0;font-size:12px;color:#637972;text-align:center}
 </style>
 </head>
 <body>
@@ -229,10 +229,17 @@ $('loadReviews').addEventListener('click',function(){
         }).catch(function(e){dbtn.disabled=false;dbtn.textContent='保存失敗：'+e.message;});
       });
       drow.append(dbtn);div.append(drow);
+      var mrow=document.createElement('div');mrow.style.cssText='display:flex;gap:10px;align-items:flex-end;margin:10px 0 2px';
+      var mw=document.createElement('div');mw.style.flex='1';var ml=document.createElement('label');ml.className='label';ml.textContent='店名';mw.append(ml);
+      var minp=document.createElement('input');minp.type='text';minp.value=row.merchant||'';minp.placeholder='レシートの店名';mw.append(minp);mrow.append(mw);
+      var aw=document.createElement('div');aw.style.flex='1';var al=document.createElement('label');al.className='label';al.textContent='金額（税込・円）';aw.append(al);
+      var ainp=document.createElement('input');ainp.type='number';ainp.inputMode='numeric';ainp.value=row.total>0?row.total:'';ainp.placeholder='0';aw.append(ainp);mrow.append(aw);
+      div.append(mrow);
       var select=mkSelect(ACCTS,row.account);select.style.margin='12px 0 8px';div.append(select);
       var taxIssue=/税率・税込総額・税額の検証未完了|消費税額が計算値と不一致/.test(String(row.reason||''));
+      var readError=/AI読取エラー/.test(String(row.reason||''))||!(Number(row.total)>0);
       var rateSel=null,taxInp=null;
-      if(taxIssue){
+      if(taxIssue||readError){
         var trow=document.createElement('div');trow.style.cssText='display:flex;gap:10px;align-items:flex-end;margin:4px 0 10px';
         var lw=document.createElement('div');lw.style.flex='1';var ll=document.createElement('label');ll.className='label';ll.textContent='税率';lw.append(ll);
         rateSel=document.createElement('select');[10,8,0].forEach(function(rt){var o=document.createElement('option');o.value=rt;o.textContent=rt===0?'対象外（非課税）':rt+'%';o.selected=(row.rateHint==null?10:row.rateHint)===rt;rateSel.append(o);});lw.append(rateSel);trow.append(lw);
@@ -240,7 +247,8 @@ $('loadReviews').addEventListener('click',function(){
         taxInp=document.createElement('input');taxInp.type='number';taxInp.inputMode='numeric';taxInp.value=row.taxNow>0?row.taxNow:Math.round(Number(row.total||0)*Number(rateSel.value)/(100+Number(rateSel.value)));tw.append(taxInp);trow.append(tw);
         div.append(trow);
         var th=document.createElement('p');th.className='hint';th.style.margin='0 0 10px';th.textContent='レシートに税額の印字がない場合は、計算値のままで構いません。';div.append(th);
-        rateSel.addEventListener('change',function(){taxInp.value=Math.round(Number(row.total||0)*Number(rateSel.value)/(100+Number(rateSel.value)));});
+        rateSel.addEventListener('change',function(){taxInp.value=Math.round(Number(ainp.value||row.total||0)*Number(rateSel.value)/(100+Number(rateSel.value)));});
+        ainp.addEventListener('change',function(){taxInp.value=Math.round(Number(ainp.value||0)*Number(rateSel.value)/(100+Number(rateSel.value)));});
       }
       select.addEventListener('change',function(){if(select.value==='租税公課'&&rateSel){rateSel.value='0';if(taxInp)taxInp.value=0;}});
       if(/重複候補/.test(String(row.reason||''))){
@@ -255,10 +263,22 @@ $('loadReviews').addEventListener('click',function(){
         }).catch(function(e){db.disabled=false;db.textContent='失敗：'+e.message;});});
         dwr.append(db);div.append(dwr);
       }
-      var btn=document.createElement('button');btn.textContent=taxIssue?'科目と税額を保存':'この科目で保存';
+      var btn=document.createElement('button');btn.textContent=readError?'店名・金額・科目を保存':(taxIssue?'科目と税額を保存':'この科目で保存');
       btn.addEventListener('click',function(){
-        var p=taxIssue?api({action:'updateReviewFull',id:row.id,account:select.value,rate:Number(rateSel.value),tax:Number(taxInp.value)}):api({action:'updateReviewAccount',id:row.id,account:select.value});
-        p.then(function(result){btn.textContent=result.remaining.length?'保存しました（他の確認事項あり）':'確定しました';btn.disabled=true;}).catch(function(e){btn.textContent='保存失敗：'+e.message;});
+        var p;
+        if(readError||taxIssue){
+          if(!minp.value.trim()){btn.textContent='店名を入力してください';return;}
+          if(!(Number(ainp.value)>0)){btn.textContent='金額を入力してください';return;}
+          p=api({action:'updateReviewAll',id:row.id,account:select.value,merchant:minp.value,total:Number(ainp.value),rate:Number(rateSel.value),tax:Number(taxInp.value)});
+        }else{
+          p=api({action:'updateReviewAccount',id:row.id,account:select.value});
+        }
+        btn.disabled=true;
+        p.then(function(result){
+          desc.textContent=(dinp.value||row.date||'日付不明')+' '+minp.value+' / '+Number(ainp.value||row.total||0)+'円';
+          if(result.remaining&&result.remaining.length){reason.textContent='要確認：'+result.remaining.join(' / ');btn.textContent='保存しました（他の確認事項あり）';btn.disabled=false;}
+          else{reason.textContent='';btn.textContent='確定しました';}
+        }).catch(function(e){btn.disabled=false;btn.textContent='保存失敗：'+e.message;});
       });
       div.append(btn);
       var del=document.createElement('button');del.textContent='このレシートを削除';del.style.cssText='margin-left:8px;background:#fff;color:#b3261e;border:1px solid #b3261e';
