@@ -92,7 +92,7 @@
 
     <h2>明細を直す（事務所用）</h2>
     <div class="card">
-      <div class="msg" style="padding-top:0;">3日までに決まらなかった分や、電話で店舗に確認した分を、ここで直接直して確定できます。直した内容は変更履歴に残ります。</div>
+      <div class="msg" style="padding-top:0;">3日までに決まらなかった分や、電話で店舗に確認した分を、ここで直接直せます。保存と確定は分かれています。確定した行は「修正する」を押すまで直せません。直した内容は変更履歴に残ります。</div>
       <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:10px;">
         <select id="detStoreSel"><option value="kannabe">神辺店</option><option value="kinoshou">木之庄店</option></select>
         <select id="detVendorSel"></select>
@@ -104,7 +104,7 @@
         <tbody></tbody>
       </table>
       </div>
-      <div style="margin-top:10px;"><button id="detSaveBtn" disabled>保存して確定する</button></div>
+      <div style="margin-top:10px; display:flex; gap:10px; flex-wrap:wrap; align-items:center;"><button id="detSaveBtn" disabled>保存する</button><span id="detConfirmZone"></span></div>
       <div class="msg" id="detMsg"></div>
     </div>
 
@@ -459,8 +459,8 @@ function openDet() {
       var tr = document.createElement('tr');
       tr.innerHTML = '<td>' + esc(it.name) + '<div style="color:#888; font-size:12px;">単価 ' + (it.price === null ? '—' : it.price) + '／前月 数量' + (it.prevQty === null ? '—' : it.prevQty) + '・端数' + (it.prevFrac === null ? '—' : it.prevFrac) + '</div></td>' +
         '<td>' + esc(it.status) + '</td>' +
-        '<td><input class="num" id="detQty' + i + '" type="number" inputmode="decimal" value="' + (it.qty === null ? '' : it.qty) + '"></td>' +
-        '<td><input class="num" id="detFrac' + i + '" type="number" inputmode="decimal" value="' + (it.frac === null ? '' : it.frac) + '"></td>' +
+        '<td><input class="num" id="detQty' + i + '" type="number" inputmode="decimal" value="' + (it.qty === null ? '' : it.qty) + '"' + ((it.status === '確定' || it.status === '削除確定') ? ' disabled' : '') + '></td>' +
+        '<td><input class="num" id="detFrac' + i + '" type="number" inputmode="decimal" value="' + (it.frac === null ? '' : it.frac) + '"' + ((it.status === '確定' || it.status === '削除確定') ? ' disabled' : '') + '></td>' +
         '<td style="text-align:right;">' + (it.amount || 0).toLocaleString('ja-JP') + '円</td>' +
         '<td>' + (it.status === '削除候補' ? '<button class="small sub dropbtn">棚卸から外す</button>' : (it.status === '削除確定' ? '<span style="color:#888; font-size:12px;">外し済み</span>' : '')) + '</td>';
       var db = tr.querySelector('.dropbtn');
@@ -474,7 +474,8 @@ function openDet() {
       tb.appendChild(tr);
     });
     document.getElementById('detSaveBtn').disabled = false;
-    msg.textContent = vendor + '：' + detItems.length + '品目。直すところだけ書き換えて「保存して確定する」を押してください。';
+    renderDetConfirmZone(store, vendor);
+    msg.textContent = vendor + '：' + detItems.length + '品目。直すところだけ書き換えて「保存する」を押してください。確定は下のボタンから行います。';
   }).catch(function (e) { msg.innerHTML = '<span class="err">' + esc(e.message) + '</span>'; });
 }
 document.getElementById('detStoreSel').onchange = loadDetVendors;
@@ -488,9 +489,34 @@ document.getElementById('detSaveBtn').onclick = function () {
   });
   msg.textContent = '保存しています…';
   api({ action: 'adminSubmitDetails', store: store, ym: ymCode(), vendor: vendor, items: items, by: '管理画面' })
-    .then(function (r) { msg.textContent = '保存しました（' + r.fixed + '件を確定）。'; openDet(); loadStatus(); })
+    .then(function (r) { msg.textContent = '保存しました（' + r.fixed + '件）。確定はまだしていません。'; openDet(); loadStatus(); })
     .catch(function (e) { msg.innerHTML = '<span class="err">' + esc(e.message) + '</span>'; });
 };
+function renderDetConfirmZone(store, vendor) {
+  var zone = document.getElementById('detConfirmZone');
+  var hasOpen = detItems.some(function (it) { return it.status !== '確定' && it.status !== '削除候補' && it.status !== '削除確定'; });
+  var hasFixed = detItems.some(function (it) { return it.status === '確定'; });
+  var html = '';
+  if (hasOpen) html += '<button class="sub" id="detConfirmBtn">この業者を確定する</button> ';
+  if (hasFixed) html += '<button class="sub" id="detUnconfirmBtn">修正する（確定を取り消す）</button> <span style="color:#888; font-size:12px;">確定済みの行は直せません</span>';
+  zone.innerHTML = html;
+  var cb = document.getElementById('detConfirmBtn');
+  if (cb) cb.onclick = function () {
+    if (!confirm(vendor + 'の未確定の品目をすべて確定しますか？\n確定すると、「修正する」を押すまで直せなくなります。')) return;
+    cb.disabled = true; cb.textContent = '処理中…';
+    api({ action: 'adminConfirmDetails', store: store, ym: ymCode(), vendor: vendor, by: '管理画面' })
+      .then(function () { openDet(); loadStatus(); })
+      .catch(function (e) { alert(e.message); openDet(); });
+  };
+  var ub = document.getElementById('detUnconfirmBtn');
+  if (ub) ub.onclick = function () {
+    if (!confirm(vendor + 'の確定を取り消して、直せる状態に戻しますか？')) return;
+    ub.disabled = true; ub.textContent = '処理中…';
+    api({ action: 'adminUnconfirmDetails', store: store, ym: ymCode(), vendor: vendor, by: '管理画面' })
+      .then(function () { openDet(); loadStatus(); })
+      .catch(function (e) { alert(e.message); openDet(); });
+  };
+}
 
 loadDetVendors();
 loadStatus(); loadMaster(); loadHealth();
