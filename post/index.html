@@ -55,6 +55,8 @@
     <img id="preview" style="display:none">
     <div class="actions">
     <button class="bigbtn" id="shotBtn">📷 撮る</button>
+    <button class="bigbtn sub" id="fileBtn" style="display:none">カメラアプリで撮る</button>
+    <input type="file" id="fileIn" accept="image/*" capture="environment" style="display:none">
     <button class="bigbtn" id="sendBtn" style="display:none">送る</button>
     <button class="bigbtn" id="nextPageBtn" style="display:none">次のページを撮る</button>
     <button class="bigbtn sub" id="retakeBtn" style="display:none">撮り直す</button>
@@ -83,7 +85,10 @@ function startCam_() {
   video.style.display = 'block';
   if (stream && video.srcObject) return;
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-    document.getElementById('camMsg').innerHTML = '<span class="err">この端末ではカメラが使えません</span>'; return;
+    document.getElementById('shotBtn').style.display = 'none';
+    document.getElementById('fileBtn').style.display = 'block';
+    document.getElementById('camMsg').textContent = 'この開き方ではカメラ映像が使えません。下の「カメラアプリで撮る」から撮ってください。';
+    return;
   }
   var cmsg = document.getElementById('camMsg');
   navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1080 }, height: { ideal: 1440 } }, audio: false })
@@ -91,7 +96,11 @@ function startCam_() {
     .catch(function () {
       navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false })
         .then(function (s) { stream = s; video.srcObject = s; })
-        .catch(function (e) { cmsg.innerHTML = '<span class="err">カメラを起動できませんでした：' + e.message + '</span>'; });
+        .catch(function (e) {
+          document.getElementById('shotBtn').style.display = 'none';
+          document.getElementById('fileBtn').style.display = 'block';
+          cmsg.textContent = 'カメラ映像が使えませんでした。下の「カメラアプリで撮る」から撮ってください。';
+        });
     });
 }
 function stopCam() { if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; } }
@@ -104,6 +113,10 @@ function backToCam_() {
   document.getElementById('nextPageBtn').style.display = 'none';
   document.getElementById('retakeBtn').style.display = 'none';
   document.getElementById('camMsg').textContent = '';
+  if (!stream) {
+    document.getElementById('shotBtn').style.display = 'none';
+    document.getElementById('fileBtn').style.display = 'block';
+  }
 }
 
 document.getElementById('startBtn').onclick = function () {
@@ -135,6 +148,44 @@ document.getElementById('shotBtn').onclick = function () {
   var sb = document.getElementById('sendBtn');
   sb.style.display = 'block'; sb.disabled = false; sb.textContent = '送る';
   document.getElementById('retakeBtn').style.display = 'block';
+};
+document.getElementById('fileBtn').onclick = function () { document.getElementById('fileIn').click(); };
+document.getElementById('fileIn').onchange = function () {
+  var file = this.files && this.files[0];
+  this.value = '';
+  if (!file) return;
+  var msg = document.getElementById('camMsg');
+  msg.textContent = '読み込んでいます…';
+  function useSource(src, isBitmap) {
+    var w = isBitmap ? src.width : src.naturalWidth, h = isBitmap ? src.height : src.naturalHeight;
+    var scale = Math.min(1, 2000 / Math.max(w, h));
+    var canvas = document.getElementById('canvas');
+    canvas.width = Math.round(w * scale); canvas.height = Math.round(h * scale);
+    canvas.getContext('2d').drawImage(src, 0, 0, canvas.width, canvas.height);
+    if (isBitmap && src.close) src.close();
+    photoData = canvas.toDataURL('image/jpeg', 0.85);
+    var prev = document.getElementById('preview');
+    prev.src = photoData; prev.style.display = 'block';
+    document.getElementById('video').style.display = 'none';
+    document.getElementById('shotBtn').style.display = 'none';
+    document.getElementById('fileBtn').style.display = 'none';
+    var sb = document.getElementById('sendBtn');
+    sb.style.display = 'block'; sb.disabled = false; sb.textContent = '送る';
+    document.getElementById('retakeBtn').style.display = 'block';
+    msg.textContent = '';
+  }
+  if (window.createImageBitmap) {
+    createImageBitmap(file, { imageOrientation: 'from-image' })
+      .then(function (bmp) { useSource(bmp, true); })
+      .catch(function () { loadViaImg(); });
+  } else loadViaImg();
+  function loadViaImg() {
+    var url = URL.createObjectURL(file);
+    var img = new Image();
+    img.onload = function () { useSource(img, false); URL.revokeObjectURL(url); };
+    img.onerror = function () { URL.revokeObjectURL(url); msg.innerHTML = '<span class="err">写真を読み込めませんでした</span>'; };
+    img.src = url;
+  }
 };
 document.getElementById('retakeBtn').onclick = function () { backToCam_(); };
 document.getElementById('nextPageBtn').onclick = function () { backToCam_(); };
