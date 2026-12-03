@@ -138,7 +138,6 @@
       <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:10px;">
         <select id="storeSel"><option value="kannabe">神辺店</option><option value="kinoshou">木之庄店</option></select>
         <select id="vendorSel"></select>
-        <button class="sub" id="applyOrderBtn">「順番」どおりに並べ替える</button>
         <button class="sub" id="sortModeBtn">並び替え（ドラッグ）</button>
       </div>
       <div style="overflow-x:auto;">
@@ -387,11 +386,6 @@ function renderMaster() {
 }
 document.getElementById('storeSel').onchange = loadMaster;
 document.getElementById('vendorSel').onchange = renderMaster;
-document.getElementById('applyOrderBtn').onclick = function () {
-  api({ action: 'applyOrder', store: curStore(), by: '管理画面' })
-    .then(function () { document.getElementById('masterMsg').textContent = '順番どおりに並べ替えました。'; loadMaster(); })
-    .catch(function (e) { document.getElementById('masterMsg').innerHTML = '<span class="err">' + esc(e.message) + '</span>'; });
-};
 // ドラッグで並び替え（左端の「≡」を掴んで上下へ。離すと順番を保存する）
 var sortMode = false;
 document.getElementById('sortModeBtn').onclick = function () {
