@@ -25,7 +25,7 @@
   #masterTable { min-width: 780px; }
   #masterTable th.dragcol, #masterTable td.dragcell { display: none; width: 34px; text-align: center; }
   #masterTable.sorting th.dragcol, #masterTable.sorting td.dragcell { display: table-cell; }
-  .draghandle { cursor: grab; font-size: 19px; color: #8a7a63; padding: 6px 4px; touch-action: none; user-select: none; -webkit-user-select: none; }
+  .draghandle { cursor: grab; font-size: 22px; color: #8a7a63; padding: 10px 8px; touch-action: none; user-select: none; -webkit-user-select: none; display: inline-block; }
   tr.dragging { background: #fdf3e3; outline: 2px solid #c98f2e; }
   td input.num { text-align: right; }
   .msg { font-size: 15px; line-height: 1.6; white-space: pre-wrap; padding: 8px 0; }
@@ -429,35 +429,62 @@ function persistDragOrder_() {
     loadMaster();
   }).catch(function (e) { document.getElementById('masterMsg').innerHTML = '<span class="err">' + esc(e.message) + '</span>'; });
 }
-document.querySelector('#masterTable tbody').addEventListener('pointerdown', function (e) {
-  if (!sortMode) return;
-  var h = e.target.closest ? e.target.closest('.draghandle') : null;
-  if (!h) return;
-  e.preventDefault();
-  var dragTr = h.closest('tr');
-  var tb = dragTr.parentNode;
-  dragTr.classList.add('dragging');
-  try { h.setPointerCapture(e.pointerId); } catch (err) {}
-  var onMove = function (ev) {
-    var y = ev.clientY, next = null;
+(function () {
+  var tb = document.querySelector('#masterTable tbody');
+  function swapTo(dragTr, y) {
+    var next = null;
     Array.prototype.forEach.call(tb.children, function (r) {
       if (next || r === dragTr) return;
       var rect = r.getBoundingClientRect();
       if (y < rect.top + rect.height / 2) next = r;
     });
     if (next) tb.insertBefore(dragTr, next); else tb.appendChild(dragTr);
-  };
-  var onUp = function () {
-    h.removeEventListener('pointermove', onMove);
-    h.removeEventListener('pointerup', onUp);
-    h.removeEventListener('pointercancel', onUp);
-    dragTr.classList.remove('dragging');
-    persistDragOrder_();
-  };
-  h.addEventListener('pointermove', onMove);
-  h.addEventListener('pointerup', onUp);
-  h.addEventListener('pointercancel', onUp);
-});
+  }
+  // マウス（PC）
+  tb.addEventListener('pointerdown', function (e) {
+    if (!sortMode || e.pointerType === 'touch') return;
+    var h = e.target.closest ? e.target.closest('.draghandle') : null;
+    if (!h) return;
+    e.preventDefault();
+    var dragTr = h.closest('tr');
+    dragTr.classList.add('dragging');
+    try { h.setPointerCapture(e.pointerId); } catch (err) {}
+    var onMove = function (ev) { swapTo(dragTr, ev.clientY); };
+    var onUp = function () {
+      h.removeEventListener('pointermove', onMove);
+      h.removeEventListener('pointerup', onUp);
+      h.removeEventListener('pointercancel', onUp);
+      dragTr.classList.remove('dragging');
+      persistDragOrder_();
+    };
+    h.addEventListener('pointermove', onMove);
+    h.addEventListener('pointerup', onUp);
+    h.addEventListener('pointercancel', onUp);
+  });
+  // 指（スマホ・タブレット）: touchmove を止めてスクロールに奪われないようにする
+  tb.addEventListener('touchstart', function (e) {
+    if (!sortMode) return;
+    var h = e.target.closest ? e.target.closest('.draghandle') : null;
+    if (!h) return;
+    e.preventDefault();
+    var dragTr = h.closest('tr');
+    dragTr.classList.add('dragging');
+    var onMove = function (ev) {
+      ev.preventDefault();
+      swapTo(dragTr, ev.touches[0].clientY);
+    };
+    var onEnd = function () {
+      document.removeEventListener('touchmove', onMove);
+      document.removeEventListener('touchend', onEnd);
+      document.removeEventListener('touchcancel', onEnd);
+      dragTr.classList.remove('dragging');
+      persistDragOrder_();
+    };
+    document.addEventListener('touchmove', onMove, { passive: false });
+    document.addEventListener('touchend', onEnd);
+    document.addEventListener('touchcancel', onEnd);
+  }, { passive: false });
+})();
 document.getElementById('addBtn').onclick = function () {
   var name = document.getElementById('addName').value.trim();
   if (!name) { document.getElementById('masterMsg').textContent = '品名を入れてください。'; return; }
