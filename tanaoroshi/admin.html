@@ -22,6 +22,7 @@
   th, td { border-bottom: 1px solid #eee; padding: 6px; text-align: left; vertical-align: middle; }
   th { background: #faf7f2; }
   td input { width: 100%; padding: 6px; font-size: 14px; }
+  #masterTable { min-width: 780px; }
   td input.num { text-align: right; }
   .msg { font-size: 15px; line-height: 1.6; white-space: pre-wrap; padding: 8px 0; }
   .err { color: #b3261e; }
@@ -99,7 +100,7 @@
       </div>
       <div style="overflow-x:auto;">
       <table id="detTable">
-        <thead><tr><th>品名</th><th style="width:90px;">状態</th><th style="width:110px;">数量</th><th style="width:110px;">端数</th><th style="width:110px; text-align:right;">金額（現在）</th></tr></thead>
+        <thead><tr><th>品名</th><th style="width:90px;">状態</th><th style="width:110px;">数量</th><th style="width:110px;">端数</th><th style="width:110px; text-align:right;">金額（現在）</th><th style="width:130px;">操作</th></tr></thead>
         <tbody></tbody>
       </table>
       </div>
@@ -460,7 +461,16 @@ function openDet() {
         '<td>' + esc(it.status) + '</td>' +
         '<td><input class="num" id="detQty' + i + '" type="number" inputmode="decimal" value="' + (it.qty === null ? '' : it.qty) + '"></td>' +
         '<td><input class="num" id="detFrac' + i + '" type="number" inputmode="decimal" value="' + (it.frac === null ? '' : it.frac) + '"></td>' +
-        '<td style="text-align:right;">' + (it.amount || 0).toLocaleString('ja-JP') + '円</td>';
+        '<td style="text-align:right;">' + (it.amount || 0).toLocaleString('ja-JP') + '円</td>' +
+        '<td>' + (it.status === '削除候補' ? '<button class="small sub dropbtn">棚卸から外す</button>' : (it.status === '削除確定' ? '<span style="color:#888; font-size:12px;">外し済み</span>' : '')) + '</td>';
+      var db = tr.querySelector('.dropbtn');
+      if (db) db.onclick = function () {
+        if (!confirm(it.name + ' を棚卸から外しますか？\n今月は金額0になり、月次締めのときにマスターからも外れます。')) return;
+        db.disabled = true; db.textContent = '処理中…';
+        api({ action: 'adminSubmitDetails', store: store, ym: ymCode(), vendor: vendor, items: [{ name: it.name, drop: true }], by: '管理画面' })
+          .then(function () { openDet(); loadStatus(); })
+          .catch(function (e) { db.disabled = false; db.textContent = '棚卸から外す'; alert(e.message); });
+      };
       tb.appendChild(tr);
     });
     document.getElementById('detSaveBtn').disabled = false;
