@@ -24,6 +24,11 @@
   .bigbtn:disabled { opacity: .5; }
   .msg { font-size: 16px; line-height: 1.7; padding: 12px 4px; white-space: pre-wrap; }
   .err { color: #b3261e; }
+  #whoBar { display: flex; align-items: center; gap: 10px; background: #fff; border: 1.5px solid #d8c9b8; border-radius: 12px; padding: 12px 14px; margin-top: 6px; font-size: 17px; }
+  #whoBar b { font-size: 18px; }
+  #whoChange { margin-left: auto; font-size: 15px; font-weight: 700; padding: 8px 14px; border-radius: 10px; border: 1.5px solid #a33327; background: #fff; color: #a33327; cursor: pointer; white-space: nowrap; }
+  .namebtn { display: block; width: 100%; font-size: 19px; font-weight: 700; padding: 15px; border: 1.5px solid #a33327; border-radius: 14px; background: #fff; color: #a33327; margin-top: 10px; cursor: pointer; text-align: center; }
+  #nameFree { width: 100%; font-size: 18px; padding: 13px; border: 1.5px solid #bbb; border-radius: 12px; margin-top: 14px; }
 </style>
 </head>
 <body>
@@ -44,7 +49,17 @@
 ・体調管理表、店舗管理報告書などの定期的な提出物
 
 紙を撮って送るだけです。送った内容は事務所と社長に届きます。</div>
+    <div id="whoBar">提出者：<b id="whoName">（選んでください）</b><button id="whoChange">選ぶ</button></div>
     <button class="bigbtn" id="startBtn">📷 写真を撮って送る</button>
+  </div>
+
+  <div id="nameView" style="display:none">
+    <div class="msg">送る人の名前を選んでください。</div>
+    <div id="nameList"></div>
+    <input id="nameFree" type="text" placeholder="名前がリストにない場合は、ここに入力">
+    <button class="bigbtn sub" id="nameFreeBtn">この名前で決める</button>
+    <button class="bigbtn sub" id="nameBackBtn">もどる</button>
+    <div class="msg" id="nameMsg"></div>
   </div>
 
   <div id="camView">
@@ -70,6 +85,49 @@ document.getElementById('storeName').textContent = STORE_NAME;
 if (STORE === 'kinoshou') document.getElementById('fujiLine').style.display = 'none';
 
 var photoData = null, sentCount = 0;
+var SUBMITTER = '';
+try { SUBMITTER = localStorage.getItem('post_submitter_' + STORE) || ''; } catch (e) {}
+function showWho_() {
+  document.getElementById('whoName').textContent = SUBMITTER || '（選んでください）';
+  document.getElementById('whoChange').textContent = SUBMITTER ? '変更' : '選ぶ';
+}
+function setSubmitter_(name) {
+  SUBMITTER = name;
+  try { localStorage.setItem('post_submitter_' + STORE, name); } catch (e) {}
+  showWho_();
+}
+function openNameView_() {
+  document.getElementById('homeView').style.display = 'none';
+  document.getElementById('camView').style.display = 'none';
+  document.getElementById('nameView').style.display = 'block';
+  document.getElementById('headBackBtn').style.display = 'none';
+  var list = document.getElementById('nameList');
+  if (!list.children.length) {
+    list.innerHTML = '<div class="msg">読み込んでいます…</div>';
+    api({ action: 'reportSubmitters', store: STORE }).then(function (j) {
+      list.innerHTML = '';
+      (j.submitters || []).forEach(function (nm) {
+        var b = document.createElement('button');
+        b.className = 'namebtn'; b.textContent = nm;
+        b.onclick = function () { setSubmitter_(nm); closeNameView_(); };
+        list.appendChild(b);
+      });
+      if (!list.children.length) list.innerHTML = '<div class="msg">名前のリストを読み込めませんでした。下の欄に入力してください。</div>';
+    }).catch(function () { list.innerHTML = '<div class="msg">名前のリストを読み込めませんでした。下の欄に入力してください。</div>'; });
+  }
+}
+function closeNameView_() {
+  document.getElementById('nameView').style.display = 'none';
+  document.getElementById('homeView').style.display = 'block';
+}
+showWho_();
+document.getElementById('whoChange').onclick = function () { openNameView_(); };
+document.getElementById('nameBackBtn').onclick = function () { closeNameView_(); };
+document.getElementById('nameFreeBtn').onclick = function () {
+  var v = document.getElementById('nameFree').value.trim();
+  if (!v) { document.getElementById('nameMsg').textContent = '名前を入力してください。'; return; }
+  setSubmitter_(v); closeNameView_();
+};
 
 function ymCode() { var n = new Date(); if (n.getDate() <= 3) n.setMonth(n.getMonth() - 1); return String(n.getFullYear()) + ('0' + (n.getMonth() + 1)).slice(-2); }
 function api(body) {
@@ -90,6 +148,7 @@ function backToCam_() {
 }
 
 document.getElementById('startBtn').onclick = function () {
+  if (!SUBMITTER) { openNameView_(); return; }
   sentCount = 0;
   document.getElementById('homeView').style.display = 'none';
   document.getElementById('camView').style.display = 'block';
@@ -142,7 +201,7 @@ document.getElementById('nextPageBtn').onclick = function () { backToCam_(); };
 document.getElementById('sendBtn').onclick = function () {
   var btn = this, msg = document.getElementById('camMsg');
   btn.disabled = true; btn.textContent = '送信中…'; msg.textContent = '送っています…';
-  api({ action: 'uploadReport', ym: ymCode(), store: STORE, image: photoData.split(',')[1] })
+  api({ action: 'uploadReport', ym: ymCode(), store: STORE, submitter: SUBMITTER, image: photoData.split(',')[1] })
     .then(function () {
       sentCount++;
       msg.textContent = '受け付けました（' + sentCount + '枚目）。次のページがあれば「次のページを撮る」、なければ上の「もどる」で終わってください。';
