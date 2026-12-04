@@ -29,6 +29,14 @@
   #whoChange { margin-left: auto; font-size: 15px; font-weight: 700; padding: 8px 14px; border-radius: 10px; border: 1.5px solid #a33327; background: #fff; color: #a33327; cursor: pointer; white-space: nowrap; }
   .namebtn { display: block; width: 100%; font-size: 19px; font-weight: 700; padding: 15px; border: 1.5px solid #a33327; border-radius: 14px; background: #fff; color: #a33327; margin-top: 10px; cursor: pointer; text-align: center; }
   #nameFree { width: 100%; font-size: 18px; padding: 13px; border: 1.5px solid #bbb; border-radius: 12px; margin-top: 14px; }
+  .lead { font-size: 19px; font-weight: 700; line-height: 1.6; padding: 10px 4px 2px; }
+  .lead small { display: block; font-size: 14px; font-weight: 400; color: #555; margin-top: 4px; }
+  .card { background: #fff; border: 1.5px solid #e3d5c3; border-radius: 14px; padding: 14px 16px; margin-top: 12px; }
+  .card h3 { margin: 0 0 8px; font-size: 16px; color: #a33327; }
+  .card ul { margin: 0; padding: 0; list-style: none; }
+  .card li { font-size: 16px; line-height: 1.55; padding: 3px 0; }
+  .card li::before { content: "・"; color: #a33327; font-weight: 700; }
+  .card .due { font-size: 15px; font-weight: 700; background: #fdf3e3; border-radius: 8px; padding: 7px 10px; margin-bottom: 8px; }
 </style>
 </head>
 <body>
@@ -41,14 +49,29 @@
 </header>
 <main>
   <div id="homeView">
-    <div class="msg">店に届いた紙や、提出するものを写真で送る場所です。
-
-<span id="fujiLine">・フジグランからの連絡事項
-</span>・業者からの見積書・値上げのお知らせ
-・報告書、会議資料などの提出物
-月末書類【・体調管理表・冷蔵冷凍庫温度チェック表・店舗管理報告書】は、翌月3日までに提出をお願いします。
-
-紙を撮って送るだけです。送った内容は事務所と社長に届きます。</div>
+    <div class="lead">紙を撮って送るだけです。<small>送った内容は、事務所と社長に届きます。</small></div>
+    <div class="card">
+      <h3>📩 届いたら、すぐ送るもの</h3>
+      <ul>
+        <li id="fujiLine">フジグランからの連絡事項</li>
+        <li>業者からの見積書・値上げのお知らせ</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>🗓 月末書類</h3>
+      <div class="due">翌月3日までに提出をお願いします</div>
+      <ul>
+        <li>体調管理表</li>
+        <li>冷蔵冷凍庫温度チェック表</li>
+        <li>店舗管理報告書</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>📄 そのほかの提出物</h3>
+      <ul>
+        <li>報告書、会議資料など</li>
+      </ul>
+    </div>
     <div id="whoBar">提出者：<b id="whoName">（選んでください）</b><button id="whoChange">選ぶ</button></div>
     <button class="bigbtn" id="startBtn">📷 写真を撮って送る</button>
   </div>
