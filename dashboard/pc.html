@@ -418,6 +418,13 @@ td.bad{background:var(--badbg);color:var(--bad);font-weight:700}
       ['　FL比率（原価率＋人件費率）', 'fl', p], ['粗利 − 人件費', 'afterFl', v],
       ['その他経費（集計できた分のみ）', 'other', v], ['営業利益（速報・参考）', 'op', v]
     ];
+    var estC = M.stores.some(function(s){ return s.estClose; });
+    var estO = M.stores.some(function(s){ return s.estOther; });
+    if (estC || estO) rows = rows.map(function(r) {
+      if (estO && r[1] === 'other') return ['その他経費（前月の実績・目安）', r[1], r[2]];
+      if ((estC && ['close', 'cogs', 'gross', 'cogsR', 'fl', 'afterFl'].indexOf(r[1]) >= 0) || ((estC || estO) && r[1] === 'op')) return [r[0] + '（目安）', r[1], r[2]];
+      return r;
+    });
     var h = '<div class="card"><h2>月報（月次損益・' + M.ym.replace('-', '年') + '月' + (M.isCurrent ? '・途中経過' : '') + '）</h2>';
     h += '<div class="memo">判断：原価率・人件費率・FL比率で月の体質を見る。FLは原価率＋人件費率です。</div>';
     h += '<table><tr><th>項目</th><th>神辺店</th><th>木之庄店</th><th>2店合計</th></tr>';
