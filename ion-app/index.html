@@ -224,7 +224,7 @@ document.getElementById('btnLoadLines').onclick = function () {
 
 function loadLines(key) {
   state.curKey = key;
-  callApi({ action: 'getLines', key: key }).then(function (j) { showLines(j); })
+  callApi({ action: 'getLines', key: key }).then(function (j) { showLines(j); refreshFinalDashState(); })
     .catch(function (e) { alert(e.message); });
 }
 
@@ -330,6 +330,24 @@ document.getElementById('btnFinalDash').onclick = function () {
   }).catch(function (e) { msg.innerHTML = '<span class="bad">' + esc(e.message) + '</span>'; })
     .then(function () { btn.disabled = false; });
 };
+
+function refreshFinalDashState() {
+  if (!dashKey() || !state.curKey) return;
+  callApi({ action: 'dashFinalTotals', key: state.curKey }).then(function (t) {
+    var yms = Object.keys(t.byYm).sort();
+    if (!yms.length) return;
+    var ym0 = yms[0];
+    return dashCall({ action: 'getCard' }).then(function (j) {
+      var ent = (j.card || {})[ym0];
+      var e = ent && ent.ion && ent.ion[t.card];
+      var msg = document.getElementById('finalDashMsg');
+      if (e && e.lateStage === 'final' && e.late === t.byYm[ym0].late) {
+        msg.innerHTML = '<span class="ok">ダッシュボード取込済み</span>（確定・' + esc(e.at || '') + '）';
+        document.getElementById('btnFinalDash').textContent = 'ダッシュボード取込済み（更新もできます）';
+      }
+    });
+  }).catch(function () {});
+}
 
 function refreshProvDashState() {
   if (!dashKey()) return;
