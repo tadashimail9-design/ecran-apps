@@ -79,6 +79,7 @@ td.bad{background:var(--badbg);color:var(--bad);font-weight:700}
     <div class="grid2" id="storeGrid"></div>
     <div id="plGrid"></div>
     <div id="staffGrid"></div>
+    <div id="deptGrid"></div>
     <div id="utilGrid"></div>
     <div class="foot">仕入は伝票AIの確定分（税抜）です。取り込みが進むと増えます。コーヒー流通センターは月報側で扱うため、ここには含みません。仕入割合は「月初めからの累計」で見ます（直近1週間だけでは見ません）。最初の週は伝票の取り込みが少なく、割合がぶれやすい時期です。</div>
   </div>
@@ -222,37 +223,7 @@ td.bad{background:var(--badbg);color:var(--bad);font-weight:700}
     h += dailyChart(st, ym, dim);
     if (dg) h += diagBox(dg.sales);
 
-    // 業者別・仕入割合（月初めからの累計）
-    var base = W.baseline[st.name] || { vendors: {}, totalShare: null };
-    var vset = {};
-    Object.keys(base.vendors).forEach(function(v){ vset[v] = true; });
-    st.weeks.forEach(function(w){ Object.keys(w.vendors || {}).forEach(function(v){ vset[v] = true; }); });
-    var vlist = Object.keys(vset).sort(function(a, b){
-      var sa = base.vendors[a] ? base.vendors[a].share : -1, sb = base.vendors[b] ? base.vendors[b].share : -1;
-      return sb - sa;
-    });
-    h += '<h3>業者別の仕入割合（月初めからの累計）</h3><div class="memo">判断：帯（過去6か月の平均±幅）を外れた業者は、翌週の発注を絞る・戻す判断に使う。第1週までの列は取り込みが少なくぶれやすいので色を付けていません。</div>';
-    h += '<table><tr><th>業者</th><th>平均</th><th>帯</th>' + st.weeks.map(function(w){ return '<th>' + w.label + 'まで</th>'; }).join('') + '</tr>';
-    function cumRow(label, getAmt, baseShare, band) {
-      var row = '<tr><td>' + label + '</td><td>' + (baseShare === null || baseShare === undefined ? '—' : pct1(baseShare)) + '</td><td>' + (band ? '±' + band + 'pt' : '—') + '</td>';
-      var cs = 0, cp = 0;
-      st.weeks.forEach(function(w, wi){
-        cs += w.sales || 0; cp += getAmt(w);
-        if (!cs || w.sales === null) { row += '<td>—</td>'; return; }
-        var share = cp / cs * 100;
-        var bad = wi >= 1 && baseShare !== null && baseShare !== undefined && band && Math.abs(share - baseShare) > band;
-        row += '<td class="' + (bad ? 'bad' : '') + '">' + pct1(share) + '</td>';
-      });
-      return row + '</tr>';
-    }
-    vlist.forEach(function(v){
-      var b = base.vendors[v];
-      h += cumRow(v, function(w){ return (w.vendors && w.vendors[v]) || 0; }, b ? b.share : null, b ? b.band : null);
-    });
-    h += cumRow('仕入全体', function(w){ return w.purch || 0; }, base.totalShare, 3);
-    h += '</table>';
-    if (dg) h += diagBox(dg.purchase);
-
+    // 時間帯別売上
     var dm = st.deptMenu;
     if (dm) {
       var bd = dm.bands;
@@ -288,6 +259,52 @@ td.bad{background:var(--badbg);color:var(--bad);font-weight:700}
           h += svg2 + '<div class="memo">1時間ごとの売上（税抜・月の合計）。下の数字は時です。</div>';
         }
       }
+    }
+
+    // 業者別・仕入割合（月初めからの累計）
+    var base = W.baseline[st.name] || { vendors: {}, totalShare: null };
+    var vset = {};
+    Object.keys(base.vendors).forEach(function(v){ vset[v] = true; });
+    st.weeks.forEach(function(w){ Object.keys(w.vendors || {}).forEach(function(v){ vset[v] = true; }); });
+    var vlist = Object.keys(vset).sort(function(a, b){
+      var sa = base.vendors[a] ? base.vendors[a].share : -1, sb = base.vendors[b] ? base.vendors[b].share : -1;
+      return sb - sa;
+    });
+    h += '<h3>業者別の仕入割合（月初めからの累計）</h3><div class="memo">判断：帯（過去6か月の平均±幅）を外れた業者は、翌週の発注を絞る・戻す判断に使う。第1週までの列は取り込みが少なくぶれやすいので色を付けていません。</div>';
+    h += '<table><tr><th>業者</th><th>平均</th><th>帯</th>' + st.weeks.map(function(w){ return '<th>' + w.label + 'まで</th>'; }).join('') + '</tr>';
+    function cumRow(label, getAmt, baseShare, band) {
+      var row = '<tr><td>' + label + '</td><td>' + (baseShare === null || baseShare === undefined ? '—' : pct1(baseShare)) + '</td><td>' + (band ? '±' + band + 'pt' : '—') + '</td>';
+      var cs = 0, cp = 0;
+      st.weeks.forEach(function(w, wi){
+        cs += w.sales || 0; cp += getAmt(w);
+        if (!cs || w.sales === null) { row += '<td>—</td>'; return; }
+        var share = cp / cs * 100;
+        var bad = wi >= 1 && baseShare !== null && baseShare !== undefined && band && Math.abs(share - baseShare) > band;
+        row += '<td class="' + (bad ? 'bad' : '') + '">' + pct1(share) + '</td>';
+      });
+      return row + '</tr>';
+    }
+    vlist.forEach(function(v){
+      var b = base.vendors[v];
+      h += cumRow(v, function(w){ return (w.vendors && w.vendors[v]) || 0; }, b ? b.share : null, b ? b.band : null);
+    });
+    h += cumRow('仕入全体', function(w){ return w.purch || 0; }, base.totalShare, 3);
+    h += '</table>';
+    if (dg) h += diagBox(dg.purchase);
+
+    h += '</div>';
+    return h;
+  }
+
+  function deptSection(W) {
+    var ym = W.ym;
+    var isCur = ym === (new Date().getFullYear() + '-' + ('0' + (new Date().getMonth() + 1)).slice(-2));
+    var out = '';
+    W.stores.forEach(function(st){
+      var dm = st.deptMenu;
+      if (!dm) return;
+      var dg = storeDiag(W, st.name);
+      var h = '<div class="card"><h2>' + st.name + '｜部門別売上・メニューABC</h2>';
       h += '<h3>部門別売上（税抜）</h3><div class="memo">判断：伸ばす部門・見直す部門を決める材料にします。レジの商品データからの集計で、上の売上表と集計日が1日ずれることがあります。</div>';
       var hasPrev = !!dm.prevDept;
       var prevMap = {};
@@ -336,9 +353,9 @@ td.bad{background:var(--badbg);color:var(--bad);font-weight:700}
       });
       h += '</table>';
       if (dg) h += diagBox(dg.menu);
-    }
-    h += '</div>';
-    return h;
+      out += h + '</div>';
+    });
+    return out;
   }
 
   function staffSection(W) {
@@ -509,6 +526,7 @@ td.bad{background:var(--badbg);color:var(--bad);font-weight:700}
         if (db) db.addEventListener('click', function(){ diagnose(db); });
         document.getElementById('storeGrid').innerHTML = W.stores.map(function(st){ return storeCard(st, W); }).join('');
         document.getElementById('staffGrid').innerHTML = staffSection(W);
+        document.getElementById('deptGrid').innerHTML = deptSection(W);
         document.getElementById('main').style.display = 'block';
         loadMonthly();
       })
