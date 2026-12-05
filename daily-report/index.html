@@ -1,0 +1,410 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>売上日報｜エクラン</title>
+<meta name="theme-color" content="#334155">
+<style>
+:root{--ink:#1f2937;--mut:#6b7280;--line:#e5e7eb;--card:#fff;--bg:#f4f4f2;--acc:#2f6db3;
+--ok:#2e7d32;--okbg:#e2efda;--bad:#9c0006;--badbg:#ffc7ce;--warn:#9c6500;--warnbg:#ffeb9c;--chip:#eef1f4}
+@media (prefers-color-scheme: dark){:root{--ink:#e5e7eb;--mut:#9ca3af;--line:#374151;--card:#1f2937;--bg:#111827;--acc:#6aa5dd;--chip:#2a3442}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif}
+.wrap{max-width:880px;margin:0 auto;padding:14px 12px 40px}
+h1{font-size:19px;margin:2px 0 2px}
+.sub{font-size:12px;color:var(--mut);margin-bottom:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:10px}
+.card h2{font-size:12px;color:var(--mut);margin:0 0 8px;font-weight:600}
+button{font:inherit;cursor:pointer}
+.btn{background:var(--acc);color:#fff;border:0;border-radius:10px;padding:9px 16px;font-weight:700}
+.btn:disabled{opacity:.55;cursor:default}
+.btn.sub2{background:var(--chip);color:var(--ink)}
+.tabs{display:flex;gap:8px;margin-bottom:10px}
+.tab{flex:1;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-weight:700;text-align:center}
+.tab.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+.mnav{display:flex;gap:8px;align-items:center;margin-bottom:10px}
+.mnav select{font:inherit;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:10px}
+.sum .card{margin-bottom:0}
+.big{font-size:22px;font-weight:800}
+.nm{font-size:15px;font-weight:700}
+.mut{color:var(--mut)} .small{font-size:12px}
+.day{display:flex;align-items:center;gap:10px;padding:9px 4px;border-bottom:1px solid var(--line);cursor:pointer}
+.day:last-child{border-bottom:0}
+.day .dt{width:86px;flex:none;font-weight:700}
+.day .dt .dow{font-size:11px;color:var(--mut);font-weight:400}
+.day .dt .dow.sat{color:#1f4e79}.day .dt .dow.sun{color:#c00000}
+.day .amt{flex:1;min-width:0}
+.day .amt .net{font-weight:700}
+.day .amt .gross{font-size:11.5px;color:var(--mut)}
+.chip{display:inline-block;font-size:11px;font-weight:700;border-radius:999px;padding:2px 8px;background:var(--chip);color:var(--mut);white-space:nowrap}
+.chip.ok{background:var(--okbg);color:var(--ok)}
+.chip.bad{background:var(--badbg);color:var(--bad)}
+.chip.warn{background:var(--warnbg);color:var(--warn)}
+.chips{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
+.detail{border-bottom:1px solid var(--line);padding:6px 4px 12px}
+.kv{display:flex;justify-content:space-between;font-size:13px;line-height:1.9;border-bottom:1px dashed var(--line)}
+.kv:last-child{border-bottom:0}
+.kv .v{font-weight:600;text-align:right}
+.krow{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px}
+.krow .hd{display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;font-weight:700}
+.krow .diff{font-weight:800}
+.krow input[type=text]{width:100%;font:inherit;padding:8px;border:1px solid var(--line);border-radius:8px;margin:8px 0;background:var(--card);color:var(--ink)}
+.krow label{font-size:13px}
+.msg{font-size:13px;margin-top:8px;line-height:1.6}
+.err{color:var(--bad);font-size:13.5px;line-height:1.7}
+.keybox input{width:100%;font:inherit;padding:10px;border:1px solid var(--line);border-radius:8px;margin:8px 0;background:var(--card);color:var(--ink)}
+.foot{font-size:11.5px;color:var(--mut);margin-top:16px;line-height:1.8}
+.foot a{color:var(--mut)}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>売上日報</h1>
+<div class="sub">照合の結果と過不足処理はここで完結します。計算と記録は今までどおり台帳が正です。</div>
+
+<div id="keyBox" class="card keybox hidden">
+<h2>初回の設定</h2>
+<div class="small">共通キーを入力してください（この端末にだけ保存されます）。</div>
+<input type="text" id="keyInput" autocomplete="off" placeholder="共通キー">
+<button class="btn" id="keySave">保存して開く</button>
+<div class="err" id="keyErr"></div>
+</div>
+
+<div id="main" class="hidden">
+<div class="tabs">
+<button class="tab" id="tabKan">神辺店</button>
+<button class="tab" id="tabKino">木之庄店</button>
+</div>
+<div class="mnav">
+<button class="btn sub2" id="prevM">◀ 前の月</button>
+<select id="monthSel"></select>
+<button class="btn sub2" id="nextM">次の月 ▶</button>
+<span style="flex:1"></span>
+<button class="btn" id="reconBtn">照合を実行</button>
+</div>
+<div class="msg" id="reconMsg"></div>
+<div class="err" id="errBox"></div>
+
+<div class="sum" id="sumBox"></div>
+
+<div class="card">
+<h2>日ごとの日報（行を押すと詳細）</h2>
+<div id="dayList"></div>
+</div>
+
+<div class="card">
+<h2>過不足処理</h2>
+<div id="kasokuBox"><div class="small mut">読み込み中…</div></div>
+</div>
+
+<div class="foot">
+日報は毎朝自動で更新されます。過去の月は、一度スプレッドシートでその月を表示すると、次からアプリでも見られます。<br>
+<a href="#" id="keyReset">共通キーを入れ直す</a>
+</div>
+</div>
+</div>
+
+<script>
+'use strict';
+var API = 'https://script.google.com/macros/s/AKfycbyQN6ORoIety_2Kq5zSEb1bWnhYRC3we9kRLfYUxBIkRZmzSCCcWtEeFRa8Gv42LLtu1Q/exec';
+var KEY_LS = 'ecranDailyKey';
+var state = { store: 'kan', ym: null, months: {}, report: null, openDate: null, reconTimer: null };
+
+function key() { return localStorage.getItem(KEY_LS) || ''; }
+function api(params) {
+  var qs = Object.keys(params).map(function (k) { return encodeURIComponent(k) + '=' + encodeURIComponent(params[k]); }).join('&');
+  return fetch(API + '?api=daily&key=' + encodeURIComponent(key()) + '&' + qs).then(function (r) { return r.json(); });
+}
+function yen(v) { return v == null ? '—' : '¥' + Number(v).toLocaleString('ja-JP'); }
+function num(v) { return v == null ? '—' : Number(v).toLocaleString('ja-JP'); }
+function fmtVal(it, v) {
+  if (v == null) return '—';
+  if (it.type === 'yen') return yen(v);
+  if (it.type === 'pct') return (Number(v) * 100).toFixed(1) + '%';
+  if (it.type === 'num') return num(v);
+  return String(v);
+}
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function err(msg) { document.getElementById('errBox').textContent = msg || ''; }
+
+function statusChip(st) {
+  if (!st) return '';
+  var cls = st === '一致' ? 'ok' : (st === '要確認' || st === '金額不一致' || st === '未入金') ? 'bad' : (st === '入金待ち' || st === '順序違い') ? 'warn' : '';
+  return '<span class="chip ' + cls + '">' + esc(st) + '</span>';
+}
+function squareChip(sq, credit) {
+  if (!sq) return credit ? '<span class="chip warn">Square 未照合</span>' : '<span class="chip">Square —</span>';
+  var cls = sq.status === '照合済み' ? 'ok' : 'warn';
+  return '<span class="chip ' + cls + '">Square ' + esc(sq.status || '') + '</span>';
+}
+
+function renderSummary() {
+  var r = state.report; if (!r) return;
+  var t = r.totals.total.values;
+  var warnDays = r.days.filter(function (d) {
+    var st = d.values.fujiStatus;
+    return st && st !== '一致' && st !== '入金待ち';
+  }).length;
+  var ach = t.achievement == null ? '—' : (Number(t.achievement) * 100).toFixed(1) + '%';
+  var html = '';
+  html += '<div class="card"><h2>売上高（税抜）・月合計</h2><div class="big">' + yen(t.net) + '</div><div class="small mut">総売上（割引後） ' + yen(t.gross) + '</div></div>';
+  html += '<div class="card"><h2>来客人数・客単価</h2><div class="big">' + num(t.customers) + '人</div><div class="small mut">客単価 ' + yen(t.unitPrice) + '</div></div>';
+  html += '<div class="card"><h2>目標達成率</h2><div class="big">' + ach + '</div><div class="small mut">日割目標の合計に対して</div></div>';
+  html += '<div class="card"><h2>照合の状態</h2><div class="nm">' + (warnDays ? '要確認が ' + warnDays + ' 日あります' : '全て一致しています') + '</div><div class="small mut">' + esc(r.reconText || '') + '</div></div>';
+  document.getElementById('sumBox').innerHTML = html;
+}
+
+function renderDays() {
+  var r = state.report; if (!r) return;
+  var cmpLabel = state.store === 'kino' ? 'ゆうちょ' : 'フジ';
+  var box = document.getElementById('dayList');
+  var html = '';
+  r.days.forEach(function (d) {
+    var v = d.values;
+    var dowTxt = ['日', '月', '火', '水', '木', '金', '土'][d.dow];
+    var dowCls = d.dow === 0 ? 'sun' : d.dow === 6 ? 'sat' : '';
+    var future = v.net == null && v.gross == null;
+    html += '<div class="day" data-date="' + d.date + '">';
+    html += '<div class="dt">' + d.day + '日 <span class="dow ' + dowCls + '">（' + dowTxt + '）</span></div>';
+    html += '<div class="amt"><div class="net">' + (future ? '<span class="mut">—</span>' : yen(v.net)) + '</div>' +
+      '<div class="gross">総売上 ' + (future ? '—' : yen(v.gross)) + '</div></div>';
+    html += '<div class="chips">';
+    if (!future) {
+      html += statusChip(v.fujiStatus);
+      html += squareChip(r.square[d.date], v.credit != null && Number(v.credit) > 0);
+      if (typeof v.shortage === 'number' && v.shortage > 0) html += '<span class="chip bad">不足金 ' + yen(v.shortage) + '</span>';
+      if (typeof v.overage === 'number' && v.overage > 0) html += '<span class="chip warn">過金 ' + yen(v.overage) + '</span>';
+      if (v.note) html += '<span class="chip warn">備考あり</span>';
+    }
+    html += '</div></div>';
+    if (state.openDate === d.date) {
+      html += '<div class="detail">';
+      r.items.forEach(function (it) {
+        var val = v[it.key];
+        if (val == null || val === '') return;
+        html += '<div class="kv"><div>' + esc(it.label) + '</div><div class="v">' + esc(fmtVal(it, val)) + '</div></div>';
+      });
+      var sq = r.square[d.date];
+      if (sq && sq.memo) html += '<div class="kv"><div>Squareメモ</div><div class="v">' + esc(sq.memo) + '</div></div>';
+      html += '<div class="small mut" style="margin-top:6px">' + cmpLabel + 'の比較は上の「' + esc(v.fujiStatus || '—') + '」がその日の状態です。</div>';
+      html += '</div>';
+    }
+  });
+  box.innerHTML = html;
+  Array.prototype.forEach.call(box.querySelectorAll('.day'), function (el) {
+    el.addEventListener('click', function () {
+      var dt = el.getAttribute('data-date');
+      state.openDate = state.openDate === dt ? null : dt;
+      renderDays();
+    });
+  });
+}
+
+function renderKasoku(rows) {
+  var box = document.getElementById('kasokuBox');
+  if (!rows || !rows.length) {
+    box.innerHTML = '<div class="small">現在、処理が必要なものはありません。</div>';
+    return;
+  }
+  var html = '<div class="small mut" style="margin-bottom:8px">入金の金額が合わなかった日です。店舗に確認できたら、理由を書いて「処理する」を押してください（売上の数字は変わりません）。</div>';
+  rows.forEach(function (r, i) {
+    var diffCls = r.diff === 0 ? '' : ' style="color:var(--bad)"';
+    html += '<div class="krow" id="krow' + i + '">';
+    html += '<div class="hd"><span>' + esc(r.date) + '（' + esc(r.store) + '・' + esc(r.target) + '）</span>' +
+      '<span>期待 ' + yen(r.expected) + ' ／ 実績 ' + yen(r.actual) + ' ／ 差額 <span class="diff"' + diffCls + '>' + (r.diff > 0 ? '+' : '') + yen(r.diff).replace('¥', '¥') + '</span></span></div>';
+    html += '<input type="text" id="kreason' + i + '" placeholder="理由（例: 両替の入れ間違い）" value="' + esc(r.reason) + '">';
+    html += '<label><input type="checkbox" id="kunknown' + i + '"' + (r.unknown ? ' checked' : '') + '> 原因不明</label>';
+    html += ' <button class="btn" data-kbtn="' + i + '">処理する</button>';
+    html += '<div class="msg" id="kmsg' + i + '">' + esc(r.result || '') + '</div>';
+    html += '</div>';
+  });
+  box.innerHTML = html;
+  Array.prototype.forEach.call(box.querySelectorAll('[data-kbtn]'), function (btn) {
+    btn.addEventListener('click', function () { kasokuTap(btn, rows); });
+  });
+}
+
+function kasokuTap(btn, rows) {
+  var i = Number(btn.getAttribute('data-kbtn'));
+  var r = rows[i];
+  var msg = document.getElementById('kmsg' + i);
+  if (btn.getAttribute('data-confirm') !== '1') {
+    btn.setAttribute('data-confirm', '1');
+    btn.textContent = '確認：この内容で処理する';
+    msg.textContent = 'もう一度押すと処理します。差額は現金の過不足として記録され、次回の照合で「一致」になります。';
+    return;
+  }
+  var reason = document.getElementById('kreason' + i).value;
+  var unknown = document.getElementById('kunknown' + i).checked;
+  btn.disabled = true;
+  btn.textContent = '処理しています…';
+  msg.textContent = '';
+  api({ action: 'kasokuProcess', date: r.date, target: r.target, reason: reason, unknown: unknown ? '1' : '0' })
+    .then(function (res) {
+      if (res.ok) {
+        msg.textContent = res.msg;
+        btn.textContent = '処理しました';
+        loadKasoku();
+        loadReport();
+      } else {
+        msg.textContent = '処理できませんでした： ' + (res.msg || res.error || '');
+        btn.disabled = false;
+        btn.textContent = '処理する';
+        btn.removeAttribute('data-confirm');
+      }
+    })
+    .catch(function () {
+      msg.textContent = '通信に失敗しました。少し待ってからもう一度お試しください。';
+      btn.disabled = false;
+      btn.textContent = '処理する';
+      btn.removeAttribute('data-confirm');
+    });
+}
+
+function loadKasoku() {
+  api({ action: 'kasoku' }).then(function (res) {
+    if (res.ok) renderKasoku(res.rows);
+    else document.getElementById('kasokuBox').innerHTML = '<div class="err">' + esc(res.error || '読み込めませんでした') + '</div>';
+  }).catch(function () {
+    document.getElementById('kasokuBox').innerHTML = '<div class="err">通信に失敗しました。</div>';
+  });
+}
+
+function monthOptions() {
+  var sel = document.getElementById('monthSel');
+  var yms = Object.keys(state.months).sort().reverse();
+  sel.innerHTML = yms.map(function (ym) {
+    return '<option value="' + ym + '"' + (ym === state.ym ? ' selected' : '') + '>' + ym.replace('-', '年') + '月</option>';
+  }).join('');
+}
+
+function loadReport() {
+  if (!state.ym) return;
+  err('');
+  api({ action: 'report', store: state.store, ym: state.ym }).then(function (res) {
+    if (!res.ok) { err(res.error || '日報を読み込めませんでした'); return; }
+    if (!state.months[state.ym] || !state.months[state.ym][state.store]) {
+      // その店のその月が無い場合は、見られる店へ寄せる
+    }
+    state.report = res;
+    state.openDate = null;
+    renderSummary();
+    renderDays();
+  }).catch(function () { err('通信に失敗しました。'); });
+}
+
+function loadMonths(thenLoad) {
+  api({ action: 'months' }).then(function (res) {
+    if (!res.ok) { err(res.error || '月の一覧を読み込めませんでした'); return; }
+    state.months = res.months;
+    var yms = Object.keys(res.months).sort().reverse();
+    if (!state.ym || !res.months[state.ym]) state.ym = yms[0];
+    monthOptions();
+    if (thenLoad) loadReport();
+  }).catch(function () { err('通信に失敗しました。'); });
+}
+
+function setStore(store) {
+  state.store = store;
+  document.getElementById('tabKan').className = 'tab' + (store === 'kan' ? ' on' : '');
+  document.getElementById('tabKino').className = 'tab' + (store === 'kino' ? ' on' : '');
+  loadReport();
+}
+
+function reconTap() {
+  var btn = document.getElementById('reconBtn');
+  var msg = document.getElementById('reconMsg');
+  btn.disabled = true;
+  btn.textContent = '受け付けています…';
+  msg.textContent = '';
+  api({ action: 'reconRun' }).then(function (res) {
+    if (!res.ok) {
+      msg.textContent = res.error || '開始できませんでした';
+      btn.disabled = false;
+      btn.textContent = '照合を実行';
+      return;
+    }
+    btn.textContent = '照合を実行中…';
+    msg.textContent = res.msg || '照合を開始しました。';
+    var before = state.report ? state.report.reconText : '';
+    var tries = 0;
+    clearInterval(state.reconTimer);
+    state.reconTimer = setInterval(function () {
+      tries++;
+      api({ action: 'reconState' }).then(function (st) {
+        if (!st.ok) return;
+        if (!st.pending && tries >= 2) {
+          api({ action: 'report', store: state.store, ym: state.ym }).then(function (r2) {
+            if (r2.ok && r2.reconText !== before) {
+              clearInterval(state.reconTimer);
+              state.report = r2;
+              renderSummary(); renderDays(); loadKasoku();
+              btn.disabled = false;
+              btn.textContent = '照合を実行';
+              msg.textContent = '照合が終わりました。';
+            }
+          });
+        }
+        if (tries > 30) {
+          clearInterval(state.reconTimer);
+          btn.disabled = false;
+          btn.textContent = '照合を実行';
+          msg.textContent = '照合に時間がかかっています。結果はLINEにも届きます。';
+          loadReport();
+        }
+      }).catch(function () {});
+    }, 20000);
+  }).catch(function () {
+    msg.textContent = '通信に失敗しました。';
+    btn.disabled = false;
+    btn.textContent = '照合を実行';
+  });
+}
+
+function init() {
+  if (!key()) {
+    document.getElementById('keyBox').classList.remove('hidden');
+    return;
+  }
+  document.getElementById('main').classList.remove('hidden');
+  setStore('kan');
+  loadMonths(true);
+  loadKasoku();
+}
+
+document.getElementById('keySave').addEventListener('click', function () {
+  var v = document.getElementById('keyInput').value.trim();
+  if (!v) { document.getElementById('keyErr').textContent = 'キーを入力してください。'; return; }
+  localStorage.setItem(KEY_LS, v);
+  document.getElementById('keyBox').classList.add('hidden');
+  init();
+});
+document.getElementById('keyReset').addEventListener('click', function (e) {
+  e.preventDefault();
+  localStorage.removeItem(KEY_LS);
+  location.reload();
+});
+document.getElementById('tabKan').addEventListener('click', function () { setStore('kan'); });
+document.getElementById('tabKino').addEventListener('click', function () { setStore('kino'); });
+document.getElementById('monthSel').addEventListener('change', function () {
+  state.ym = this.value;
+  loadReport();
+});
+document.getElementById('prevM').addEventListener('click', function () {
+  var yms = Object.keys(state.months).sort();
+  var i = yms.indexOf(state.ym);
+  if (i > 0) { state.ym = yms[i - 1]; monthOptions(); loadReport(); }
+});
+document.getElementById('nextM').addEventListener('click', function () {
+  var yms = Object.keys(state.months).sort();
+  var i = yms.indexOf(state.ym);
+  if (i >= 0 && i < yms.length - 1) { state.ym = yms[i + 1]; monthOptions(); loadReport(); }
+});
+document.getElementById('reconBtn').addEventListener('click', reconTap);
+init();
+</script>
+</body>
+</html>
