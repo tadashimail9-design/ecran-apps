@@ -253,6 +253,7 @@ button.reload{float:right;font-size:12px;padding:5px 12px;border-radius:8px;bord
         M.stores.forEach(function(s){
           h += '<div class="sline" style="margin-top:6px"><b>' + s.name + '</b>　FL <b>' + p(s.fl) + '</b></div>';
           h += '<div class="sline small mut">売上 ' + yen(s.sales) + ' ・ 原価率 ' + p(s.cogsR) + ' ・ 人件費率 ' + p(s.laborR) + ' ・ 前年比 ' + p(s.yoy) + '</div>';
+          h += '<div class="sline small mut">光熱費' + (s.estUtil ? '（概算）' : '') + ' ' + ((s.util === null || s.util === undefined) ? '—' : yen(s.util)) + ' ・ 家賃・営業料 ' + ((s.rent === null || s.rent === undefined) ? '—' : yen(s.rent)) + '</div>';
         });
         h += '<div class="sline small mut" style="margin-top:6px">詳しい内訳はPC版（週次分析）の月報で見られます</div>';
         document.getElementById('plBody').innerHTML = h;
