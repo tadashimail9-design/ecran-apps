@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>経営ダッシュボード｜週次分析（PC版）</title>
 <style>
-:root{--ink:#1f2937;--mut:#6b7280;--line:#e5e7eb;--card:#fff;--bg:#f4f4f2;--acc:#2f6db3;--bad:#b45309;--badbg:#fef3c7}
-@media (prefers-color-scheme: dark){:root{--ink:#e5e7eb;--mut:#9ca3af;--line:#374151;--card:#1f2937;--bg:#111827;--acc:#6aa5dd;--bad:#fbbf24;--badbg:#453309}}
+:root{--ink:#1f2937;--mut:#6b7280;--line:#e5e7eb;--card:#fff;--bg:#f4f4f2;--acc:#2f6db3;--bad:#b45309;--badbg:#fef3c7;--linkbg:#e8f0f8}
+@media (prefers-color-scheme: dark){:root{--ink:#e5e7eb;--mut:#9ca3af;--line:#374151;--card:#1f2937;--bg:#111827;--acc:#6aa5dd;--bad:#fbbf24;--badbg:#453309;--linkbg:#263d57}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif}
 .wrap{max-width:1240px;margin:0 auto;padding:18px 16px 32px}
@@ -14,7 +14,7 @@ h1{font-size:21px;margin:0 0 2px}
 .sub{font-size:12.5px;color:var(--mut);margin-bottom:12px}
 .controls{display:flex;gap:8px;align-items:center;margin-bottom:14px;flex-wrap:wrap}
 .controls select,.controls button{font-size:14px;padding:7px 12px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
-.controls a{font-size:14px;padding:7px 12px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);text-decoration:none;display:inline-block}
+.controls a{font-size:14px;padding:7px 12px;border-radius:8px;border:1px solid var(--line);background:var(--linkbg);color:var(--acc);text-decoration:none;display:inline-block}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 @media (max-width:900px){.grid2{grid-template-columns:1fr}}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:14px}
