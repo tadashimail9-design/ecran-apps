@@ -87,6 +87,11 @@ button{font:inherit;cursor:pointer}
 <div id="dayList"></div>
 </div>
 
+<div class="card hidden" id="yayoiCard">
+<h2 id="yayoiTitle">弥生売上CSV</h2>
+<div id="yayoiBody"><div class="small mut">読み込み中…</div></div>
+</div>
+
 <div class="card">
 <h2>過不足処理</h2>
 <div id="kasokuBox"><div class="small mut">読み込み中…</div></div>
@@ -253,6 +258,60 @@ function kasokuTap(btn, rows) {
     });
 }
 
+function loadYayoi() {
+  api({ action: 'yayoiState' }).then(function (j) {
+    if (!j.ok) return;
+    state.yayoi = j;
+    document.getElementById('yayoiTitle').textContent = '弥生売上CSV（' + j.label + '分）';
+    renderYayoi();
+    document.getElementById('yayoiCard').classList.remove('hidden');
+  }).catch(function () { /* 出せなくても日報は止めない */ });
+}
+
+function renderYayoi() {
+  var j = state.yayoi, el = document.getElementById('yayoiBody'), h = '';
+  if (j.exists) {
+    h += '<div class="small">作成済みです（Drive「経理・会計／売上インポートCSV」にも保存されています）。</div>';
+    h += '<button class="btn" id="yayoiDl">CSVをダウンロード</button>';
+  } else if (j.gateMet) {
+    h += '<div class="small">照合はすべて完了しています。作成すると、完了通知が事務AI自動化LINEにも届きます。</div>';
+    h += '<button class="btn" id="yayoiCreate">CSVを作成する</button>';
+  } else {
+    h += '<div class="small">まだ作成できません。未完了の項目:</div>';
+    (j.reasons || []).forEach(function (r) { h += '<div class="krow"><div class="grow">' + esc(r) + '</div></div>'; });
+  }
+  el.innerHTML = h;
+  var c = document.getElementById('yayoiCreate');
+  if (c) c.addEventListener('click', yayoiCreate);
+  var d = document.getElementById('yayoiDl');
+  if (d) d.addEventListener('click', yayoiDownload);
+}
+
+function yayoiCreate() {
+  var btn = document.getElementById('yayoiCreate');
+  btn.disabled = true; btn.textContent = '作成しています…';
+  api({ action: 'yayoiCreate' }).then(function (j) {
+    if (j && j.ok !== false) { state.yayoi = j; renderYayoi(); }
+    else { btn.disabled = false; btn.textContent = 'CSVを作成する'; alert('作成できませんでした: ' + ((j && j.error) || '不明なエラー')); }
+  }).catch(function () { btn.disabled = false; btn.textContent = 'CSVを作成する'; alert('通信に失敗しました。'); });
+}
+
+function yayoiDownload() {
+  var btn = document.getElementById('yayoiDl');
+  btn.disabled = true; btn.textContent = '準備しています…';
+  api({ action: 'yayoiDownload' }).then(function (j) {
+    btn.disabled = false; btn.textContent = 'CSVをダウンロード';
+    if (!j.ok) { alert(j.error || 'ダウンロードできませんでした'); return; }
+    var bin = atob(j.base64), bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    var url = URL.createObjectURL(new Blob([bytes], { type: 'text/csv' }));
+    var a = document.createElement('a');
+    a.href = url; a.download = j.fileName;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 5000);
+  }).catch(function () { btn.disabled = false; btn.textContent = 'CSVをダウンロード'; alert('通信に失敗しました。'); });
+}
+
 function loadKasoku() {
   api({ action: 'kasoku' }).then(function (res) {
     if (res.ok) renderKasoku(res.rows);
@@ -358,6 +417,7 @@ function init() {
   setStore('kan');
   loadMonths(true);
   loadKasoku();
+  loadYayoi();
 }
 
 document.getElementById('tabKan').addEventListener('click', function () { setStore('kan'); });
