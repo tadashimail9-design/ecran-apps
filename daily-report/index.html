@@ -384,6 +384,14 @@ function reconTap() {
       tries++;
       api({ action: 'reconState' }).then(function (st) {
         if (!st.ok) return;
+        if (!st.pending && st.stale) {
+          clearInterval(state.reconTimer);
+          btn.disabled = false;
+          btn.textContent = '照合を実行';
+          msg.textContent = '前の実行が途中で止まっていたようです。もう一度押してください。';
+          loadReport();
+          return;
+        }
         if (!st.pending && tries >= 2) {
           api({ action: 'report', store: state.store, ym: state.ym }).then(function (r2) {
             if (r2.ok && r2.reconText !== before) {
