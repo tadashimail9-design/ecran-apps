@@ -31,7 +31,7 @@
   <div id="tray"></div>
 </div>
 
-<div class="card"><label class="label">月次の確認</label><input id="month" type="month"><button class="secondary" id="check" style="margin-top:10px">登録・確認状況を見る</button><p id="status" class="message"></p><div id="statusItems"></div><button class="secondary" id="submitMonth" style="margin-top:10px">提出完了にする</button><p class="hint">LINEの「提出完了」ボタンと同じです。確認が終わったら押してください。押すとLINEにも記録のお知らせが届きます。</p><button class="secondary" id="extraCsv" style="margin-top:10px">追加CSVを作成（締め済みの月）</button><p class="hint">締めが終わった月に、あとから届いて確定したレシートがある場合、その分だけの追加CSVを作ります。</p><p id="extraResult" class="message"></p></div>
+<div class="card"><label class="label">月次の確認</label><input id="month" type="month"><button class="secondary" id="check" style="margin-top:10px">登録・確認状況を見る</button><p id="status" class="message"></p><div id="statusItems"></div><button class="secondary" id="submitMonth" style="margin-top:10px">提出完了にする</button><p class="hint">LINEの「提出完了」ボタンと同じです。確認が終わったら押してください。押すとLINEにも記録のお知らせが届きます。</p><button class="secondary" id="dashPush" style="margin-top:10px">経営ダッシュボードに取り込む</button><p class="hint">この月の確定済みレシートのうち「仕入高」分（税抜）だけを、経営ダッシュボードの仕入高に取り込みます。消耗品費などの経費は取り込みません。</p><p id="dashResult" class="message"></p><button class="secondary" id="extraCsv" style="margin-top:10px">追加CSVを作成（締め済みの月）</button><p class="hint">締めが終わった月に、あとから届いて確定したレシートがある場合、その分だけの追加CSVを作ります。</p><p id="extraResult" class="message"></p></div>
 
 <div class="card"><label class="label">要確認レシート（その他の科目）</label><p class="hint">基本の科目回答はLINEで行えます。その他の勘定科目を選ぶ場合だけ、こちらを使います。</p><button class="secondary" id="loadReviews">今月度の要確認を表示</button><div id="reviews"></div></div>
 
@@ -44,6 +44,27 @@ var $=function(id){return document.getElementById(id);};
 var ACCTS=['福利厚生費','研修教育費','広告宣伝費','会議費','消耗品費','交際費','修繕費','旅費交通費','通信費','新聞図書費','外注費','諸会費','車両費','雑費','仕入高','預け金','租税公課','水道代'];
 var PURPOSES=['AIにおまかせ','福利厚生費','仕入高','消耗品費','研修教育費','会議費','交際費','修繕費','旅費交通費','新聞図書費','諸会費','車両費','雑費','租税公課','水道代'];
 function api(body){return fetch(GAS_URL,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify(body)}).then(function(r){return r.json();}).then(function(j){if(!j.ok)throw new Error(j.error||'エラー');return j.result;});}
+var DASH_API='https://script.google.com/macros/s/AKfycbwJYdFb3fwXzUbq4TAbcIyW5RnTTdo2mPnR3eQbRyVCkFBKfwfJVfay8K3sW_x9Keo/exec';
+function dashKey_(){try{return localStorage.getItem('ecranDashKey')||'';}catch(e){return '';}}
+function dashCall_(payload){
+  var k=dashKey_();
+  if(!k)return Promise.reject(new Error('このブラウザにダッシュボードのキーが保存されていません。先に経営ダッシュボードを開いてから押してください'));
+  payload.token=k;
+  return fetch(DASH_API,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify(payload)}).then(function(r){return r.json();}).then(function(j){if(!j.ok)throw new Error(j.error||'ダッシュボード連携でエラー');return j;});
+}
+function refreshDash_(ym){
+  if(!dashKey_()||!ym)return;
+  api({action:'dashTotals',month:ym}).then(function(t){
+    return dashCall_({action:'getCard'}).then(function(j){
+      var e=(j.card||{})[ym]&&((j.card||{})[ym].cash);
+      var b=$('dashPush');var msg=$('dashResult');
+      if(e&&((e.kan&&(e.kan.early+e.kan.late))===t.kan&&(e.kino&&(e.kino.early+e.kino.late))===t.kino)&&(t.kan||t.kino)){
+        b.textContent='ダッシュボード取込済み（更新もできます）';
+        msg.textContent=ym+'分はダッシュボード取込済みです（仕入高：神辺 '+t.kan.toLocaleString()+'円／木之庄 '+t.kino.toLocaleString()+'円・税抜）';
+      }
+    });
+  }).catch(function(){});
+}
 
 /* ===== まとめて撮影 ===== */
 var items=[];var seq=0;
@@ -174,6 +195,7 @@ $('check').addEventListener('click',function(){
   api({action:'getMonthStatus',month:$('month').value}).then(function(r){
     $('status').textContent=r.month+'／全'+r.all+'件・確定'+r.ready+'件・要確認'+r.review+'件・処理中'+r.pending+'件\n提出状況：'+(r.submitted?'提出完了':'未完了')+(r.csvUrl?'\nCSV完成：'+r.csvUrl:'');
     renderSubmit_(r);
+    refreshDash_(r.month);
     var box=$('statusItems');box.replaceChildren();
     (r.items||[]).forEach(function(it){
       var div=document.createElement('div');div.style.cssText='padding:9px 0;border-top:1px solid #ddeae5;font-size:14px;display:flex;align-items:flex-start';
@@ -207,6 +229,17 @@ function openEdit_(it){
   ov.addEventListener('click',function(e){if(e.target===ov)ov.remove();});
   document.body.append(ov);
 }
+$('dashPush').addEventListener('click',function(){
+  var month=$('month').value;
+  if(!month){$('dashResult').textContent='先に対象の月を選んでください';return;}
+  var b=this;b.disabled=true;b.textContent='取り込んでいます…';$('dashResult').textContent='';
+  api({action:'dashTotals',month:month}).then(function(t){
+    return dashCall_({action:'seedCard',source:'cash',ym:month,stage:t.csvDone?'done':'prov',kan:{late:t.kan},kino:{late:t.kino}}).then(function(){return t;});
+  }).then(function(t){
+    $('dashResult').textContent=month+'分の仕入高を取り込みました：神辺 '+t.kan.toLocaleString()+'円／木之庄 '+t.kino.toLocaleString()+'円（税抜）'+(t.pending?' ※未確定のレシートが'+t.pending+'件あります。確定したらもう一度押すと更新されます。':'');
+    b.textContent='ダッシュボード取込済み（更新もできます）';b.disabled=false;
+  }).catch(function(e){$('dashResult').textContent='取り込み失敗：'+e.message;b.disabled=false;b.textContent='経営ダッシュボードに取り込む';});
+});
 $('extraCsv').addEventListener('click',function(){
   var month=$('month').value;
   if(!month){$('extraResult').textContent='先に対象の月を選んでください';return;}
