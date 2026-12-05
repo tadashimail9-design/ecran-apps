@@ -58,7 +58,20 @@ td.bad{background:var(--badbg);color:var(--bad);font-weight:700}
     <a href="./">スマホ版（着地・異常）へ</a>
     <a id="docCashless" href="https://drive.google.com/drive/folders/1z3k2GNfEkqm3m3g92zfUusKeUweAHC1O" target="_blank" rel="noopener">キャッシュレス決済</a>
     <a id="docNebiki" href="https://drive.google.com/drive/folders/1oTcUWaQZWdBKpl6iOx3zpbDMFPkFZL7P" target="_blank" rel="noopener">値引き推移</a>
-    <a id="docPurchase" href="https://drive.google.com/drive/folders/1FJrt_jc7VPpTf-9IFGAb7ko71s17Omhv" target="_blank" rel="noopener">発注金額の状況</a>
+    <a id="docFuriKan" href="https://drive.google.com/drive/folders/1FJrt_jc7VPpTf-9IFGAb7ko71s17Omhv" target="_blank" rel="noopener">ふりかえり（神辺）</a>
+    <a id="docFuriKino" href="https://drive.google.com/drive/folders/1FJrt_jc7VPpTf-9IFGAb7ko71s17Omhv" target="_blank" rel="noopener">ふりかえり（木之庄）</a>
+  </div>
+  <div class="controls">
+    <a id="wk1Kan" class="off" href="#" target="_blank" rel="noopener">週報第1週（神辺）</a>
+    <a id="wk1Kino" class="off" href="#" target="_blank" rel="noopener">週報第1週（木之庄）</a>
+    <a id="wk2Kan" class="off" href="#" target="_blank" rel="noopener">週報第2週（神辺）</a>
+    <a id="wk2Kino" class="off" href="#" target="_blank" rel="noopener">週報第2週（木之庄）</a>
+    <a id="wk3Kan" class="off" href="#" target="_blank" rel="noopener">週報第3週（神辺）</a>
+    <a id="wk3Kino" class="off" href="#" target="_blank" rel="noopener">週報第3週（木之庄）</a>
+    <a id="wk4Kan" class="off" href="#" target="_blank" rel="noopener">週報第4週（神辺）</a>
+    <a id="wk4Kino" class="off" href="#" target="_blank" rel="noopener">週報第4週（木之庄）</a>
+    <a id="wk5Kan" class="off" href="#" target="_blank" rel="noopener">週報第5週（神辺）</a>
+    <a id="wk5Kino" class="off" href="#" target="_blank" rel="noopener">週報第5週（木之庄）</a>
   </div>
   <div id="msg" style="display:none"></div>
   <div id="main" style="display:none">
@@ -449,8 +462,10 @@ td.bad{background:var(--badbg);color:var(--bad);font-weight:700}
     return h + '</div>';
   }
   function loadDocLinks() {
-    var ids = { cashless: 'docCashless', nebiki: 'docNebiki', purchase: 'docPurchase' };
-    Object.keys(ids).forEach(function(k){ var a = document.getElementById(ids[k]); if (a) a.classList.add('off'); });
+    var ids = { cashless: 'docCashless', nebiki: 'docNebiki', furikaeriKan: 'docFuriKan', furikaeriKino: 'docFuriKino' };
+    var all = Object.keys(ids).map(function(k){ return ids[k]; });
+    for (var n = 1; n <= 5; n++) { all.push('wk' + n + 'Kan'); all.push('wk' + n + 'Kino'); }
+    all.forEach(function(id){ var a = document.getElementById(id); if (a) a.classList.add('off'); });
     fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ token: key, action: 'docLinks', ym: sel.value }) })
       .then(function(r){ return r.json(); })
       .then(function(d){
@@ -459,6 +474,14 @@ td.bad{background:var(--badbg);color:var(--bad);font-weight:700}
           var a = document.getElementById(ids[k]); if (!a) return;
           if (d.docLinks[k]) { a.href = d.docLinks[k]; a.classList.remove('off'); }
         });
+        var wk = d.docLinks.weekly || { kan: {}, kino: {} };
+        for (var n2 = 1; n2 <= 5; n2++) {
+          [['kan', 'wk' + n2 + 'Kan'], ['kino', 'wk' + n2 + 'Kino']].forEach(function(pair){
+            var a = document.getElementById(pair[1]); if (!a) return;
+            var url = (wk[pair[0]] || {})[String(n2)];
+            if (url) { a.href = url; a.classList.remove('off'); }
+          });
+        }
       })
       .catch(function(){});
   }
