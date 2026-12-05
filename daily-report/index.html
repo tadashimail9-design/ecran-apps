@@ -65,14 +65,6 @@ button{font:inherit;cursor:pointer}
 <h1>売上日報</h1>
 <div class="sub">照合の結果と過不足処理はここで完結します。計算と記録は今までどおり台帳が正です。</div>
 
-<div id="keyBox" class="card keybox hidden">
-<h2>初回の設定</h2>
-<div class="small">共通キーを入力してください（この端末にだけ保存されます）。</div>
-<input type="text" id="keyInput" autocomplete="off" placeholder="共通キー">
-<button class="btn" id="keySave">保存して開く</button>
-<div class="err" id="keyErr"></div>
-</div>
-
 <div id="main" class="hidden">
 <div class="tabs">
 <button class="tab" id="tabKan">神辺店</button>
@@ -101,8 +93,7 @@ button{font:inherit;cursor:pointer}
 </div>
 
 <div class="foot">
-日報は毎朝自動で更新されます。過去の月は、一度スプレッドシートでその月を表示すると、次からアプリでも見られます。<br>
-<a href="#" id="keyReset">共通キーを入れ直す</a>
+日報は毎朝自動で更新されます。過去の月は、一度スプレッドシートでその月を表示すると、次からアプリでも見られます。
 </div>
 </div>
 </div>
@@ -110,13 +101,11 @@ button{font:inherit;cursor:pointer}
 <script>
 'use strict';
 var API = 'https://script.google.com/macros/s/AKfycbyQN6ORoIety_2Kq5zSEb1bWnhYRC3we9kRLfYUxBIkRZmzSCCcWtEeFRa8Gv42LLtu1Q/exec';
-var KEY_LS = 'ecranDailyKey';
 var state = { store: 'kan', ym: null, months: {}, report: null, openDate: null, reconTimer: null };
 
-function key() { return localStorage.getItem(KEY_LS) || ''; }
 function api(params) {
   var qs = Object.keys(params).map(function (k) { return encodeURIComponent(k) + '=' + encodeURIComponent(params[k]); }).join('&');
-  return fetch(API + '?api=daily&key=' + encodeURIComponent(key()) + '&' + qs).then(function (r) { return r.json(); });
+  return fetch(API + '?api=daily&' + qs).then(function (r) { return r.json(); });
 }
 function yen(v) { return v == null ? '—' : '¥' + Number(v).toLocaleString('ja-JP'); }
 function num(v) { return v == null ? '—' : Number(v).toLocaleString('ja-JP'); }
@@ -365,28 +354,12 @@ function reconTap() {
 }
 
 function init() {
-  if (!key()) {
-    document.getElementById('keyBox').classList.remove('hidden');
-    return;
-  }
   document.getElementById('main').classList.remove('hidden');
   setStore('kan');
   loadMonths(true);
   loadKasoku();
 }
 
-document.getElementById('keySave').addEventListener('click', function () {
-  var v = document.getElementById('keyInput').value.trim();
-  if (!v) { document.getElementById('keyErr').textContent = 'キーを入力してください。'; return; }
-  localStorage.setItem(KEY_LS, v);
-  document.getElementById('keyBox').classList.add('hidden');
-  init();
-});
-document.getElementById('keyReset').addEventListener('click', function (e) {
-  e.preventDefault();
-  localStorage.removeItem(KEY_LS);
-  location.reload();
-});
 document.getElementById('tabKan').addEventListener('click', function () { setStore('kan'); });
 document.getElementById('tabKino').addEventListener('click', function () { setStore('kino'); });
 document.getElementById('monthSel').addEventListener('change', function () {
