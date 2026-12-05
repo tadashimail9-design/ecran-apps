@@ -52,6 +52,8 @@
         <th>日付</th><th>利用先</th><th class="num">金額</th><th>科目</th><th>税区分</th><th>対象</th>
       </tr></thead><tbody></tbody></table>
       <p><button class="act" id="btnProvCsv">一時記帳CSVを作る</button> <span id="provCsvMsg"></span></p>
+      <p><button class="act" id="btnProvDash">経営ダッシュボードに取り込む</button> <span id="provDashMsg"></span></p>
+      <p class="muted">ダッシュボードには、この月の11日〜末日分の仕入高（税抜）を取り込みます。あとで直したら、もう一度押せば更新されます。</p>
       <p class="muted">CSVは弥生会計の仕訳日記帳から取り込んでください。日付は月末日、摘要は「○月末日 fカード／イオンカード」です。</p>
     </div>
   </section>
@@ -71,6 +73,8 @@
         <th>日付</th><th>利用先</th><th class="num">金額</th><th>科目</th><th>税区分</th><th>摘要</th><th>登録番号</th><th>状態</th>
       </tr></thead><tbody></tbody></table>
       <p><button class="act" id="btnFinalCsv">確定CSVを作る</button> <span id="finalCsvMsg"></span></p>
+      <p><button class="act" id="btnFinalDash">経営ダッシュボードに取り込む</button> <span id="finalDashMsg"></span></p>
+      <p class="muted">ダッシュボードには、確定した仕入高（税抜）を利用月ごとに取り込みます。一時記帳の速報値より確定が優先されます。</p>
       <p class="muted">CSVは弥生会計の仕訳日記帳「イオンポート」から取り込んでください。</p>
     </div>
   </section>
@@ -118,6 +122,7 @@ function loadProv() {
   callApi({ action: 'getProvisional', card: state.card, ym: provYmValue() }).then(function (j) {
     if (j.rows && j.rows.length) showProvRows(j.rows);
     else document.getElementById('provResult').style.display = 'none';
+    refreshProvDashState();
   }).catch(function () {});
 }
 
@@ -269,6 +274,79 @@ document.getElementById('btnFinalCsv').onclick = function () {
     loadLines(state.curKey);
   }).catch(function (e) { msg.innerHTML = '<span class="bad">' + esc(e.message) + '</span>'; });
 };
+
+var DASH_API = 'https://script.google.com/macros/s/AKfycbwJYdFb3fwXzUbq4TAbcIyW5RnTTdo2mPnR3eQbRyVCkFBKfwfJVfay8K3sW_x9Keo/exec';
+function dashKey() { try { return localStorage.getItem('ecranDashKey') || ''; } catch (e) { return ''; } }
+function dashCall(payload) {
+  var k = dashKey();
+  if (!k) return Promise.reject(new Error('このブラウザにダッシュボードのキーが保存されていません。先に経営ダッシュボードを開いてから押してください'));
+  payload.token = k;
+  return fetch(DASH_API, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(payload) })
+    .then(function (r) { return r.json(); })
+    .then(function (j) { if (!j.ok) throw new Error(j.error || 'ダッシュボード連携でエラー'); return j; });
+}
+
+document.getElementById('btnProvDash').onclick = function () {
+  var msg = document.getElementById('provDashMsg');
+  var btn = this;
+  msg.textContent = '取り込み中…'; btn.disabled = true;
+  callApi({ action: 'dashProvTotals', ym: provYmValue() }).then(function (t) {
+    if ((t.kannabe.undecided || 0) > 0 || (t.kinoshou.undecided || 0) > 0) throw new Error('科目が未定の行があります。先に振り分けてください');
+    return dashCall({ action: 'seedCard', source: 'ion', ym: t.ym, stage: 'prov',
+      kan: { late: t.kannabe.late }, kino: { late: t.kinoshou.late } }).then(function (j) { t.seed = j; return t; });
+  }).then(function (t) {
+    var kept = t.seed && t.seed.result && (t.seed.result.kan === 'kept-final' || t.seed.result.kino === 'kept-final');
+    msg.innerHTML = '<span class="ok">取り込みました</span>（' + esc(t.ym) + 'の11日〜末日分・税抜：神辺 ' + yen(t.kannabe.late) + '／木之庄 ' + yen(t.kinoshou.late) + '）' +
+      (kept ? '<br>※確定の取り込み済みの店舗は、速報では上書きしていません' : '');
+    btn.textContent = 'ダッシュボード取込済み（更新もできます）';
+  }).catch(function (e) { msg.innerHTML = '<span class="bad">' + esc(e.message) + '</span>'; })
+    .then(function () { btn.disabled = false; });
+};
+
+document.getElementById('btnFinalDash').onclick = function () {
+  var msg = document.getElementById('finalDashMsg');
+  var btn = this;
+  if (!state.curKey) { msg.innerHTML = '<span class="bad">先に請求月を表示してください</span>'; return; }
+  msg.textContent = '取り込み中…'; btn.disabled = true;
+  callApi({ action: 'dashFinalTotals', key: state.curKey }).then(function (t) {
+    var yms = Object.keys(t.byYm).sort();
+    if (!yms.length) throw new Error('仕入高の行がありませんでした');
+    var chain = Promise.resolve();
+    var notes = [];
+    yms.forEach(function (ym, i) {
+      var e = t.byYm[ym];
+      var payload = { action: 'seedCard', source: 'ion', ym: ym };
+      var one = {};
+      if (i === 0) { payload.stage = 'final'; one.late = e.late; }
+      else { payload.stage = 'part'; one.early = e.early; }
+      payload[t.card === 'kannabe' ? 'kan' : 'kino'] = one;
+      chain = chain.then(function () { return dashCall(payload); });
+      notes.push(ym + '：' + yen(e.early + e.late));
+    });
+    return chain.then(function () { return notes; });
+  }).then(function (notes) {
+    msg.innerHTML = '<span class="ok">取り込みました</span>（確定・税抜 ' + notes.join('／') + '）';
+    btn.textContent = 'ダッシュボード取込済み（更新もできます）';
+  }).catch(function (e) { msg.innerHTML = '<span class="bad">' + esc(e.message) + '</span>'; })
+    .then(function () { btn.disabled = false; });
+};
+
+function refreshProvDashState() {
+  if (!dashKey()) return;
+  var ym = provYmValue();
+  var dashYm = ym.slice(0, 4) + '-' + ym.slice(4, 6);
+  dashCall({ action: 'getCard' }).then(function (j) {
+    var ent = (j.card || {})[dashYm];
+    var e = ent && ent.ion && ent.ion[state.card];
+    var msg = document.getElementById('provDashMsg');
+    if (e && (e.late || e.early)) {
+      msg.innerHTML = '<span class="ok">ダッシュボード取込済み</span>：11日〜末日分 ' + yen(e.late) + (e.lateStage === 'final' ? '（確定）' : '（速報）') + '・' + esc(e.at || '');
+      document.getElementById('btnProvDash').textContent = 'ダッシュボード取込済み（更新もできます）';
+    } else {
+      msg.textContent = '';
+    }
+  }).catch(function () {});
+}
 
 (function init() {
   var now = new Date();

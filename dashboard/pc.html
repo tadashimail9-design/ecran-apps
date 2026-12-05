@@ -496,6 +496,8 @@ td.bad{background:var(--badbg);color:var(--bad);font-weight:700}
       ['光熱費', 'util', v],
       ['その他経費（集計できた分のみ）', 'other', v], ['営業利益（速報・参考）', 'op', v], ['　営業利益率', 'opR', p]
     ];
+    var hasCard = M.stores.some(function(s){ return s.cardBuy; });
+    if (hasCard) rows = rows.map(function(r) { return r[1] === 'buy' ? ['当月仕入高（伝票＋カード・現金）', r[1], r[2]] : r; });
     var estC = M.stores.some(function(s){ return s.estClose; });
     var estO = M.stores.some(function(s){ return s.estOther; });
     var estU = M.stores.some(function(s){ return s.estUtil; });
@@ -520,6 +522,16 @@ td.bad{background:var(--badbg);color:var(--bad);font-weight:700}
     h += '<tr><td>労働時間（社長シフト分を含む）</td>' + [M.stores[0], M.stores[1], M.total].map(function(s) { return '<td>' + (s.hours ? (Math.round(s.hours * 10) / 10) + 'h' : '—') + '</td>'; }).join('') + '</tr>';
     h += '<tr><td>人時売上高</td>' + [M.stores[0], M.stores[1], M.total].map(function(s) { return '<td>' + v(s.perHour) + '</td>'; }).join('') + '</tr>';
     h += '</table>';
+    if (hasCard) {
+      var srcNames = { ion: 'イオンカード', rakuten: '楽天カード', cash: '現金仕入' };
+      var parts = [];
+      [M.stores[0], M.stores[1]].forEach(function(s) {
+        if (!s.cardBuy) return;
+        var det = Object.keys(s.cardDetail || {}).map(function(k) { return srcNames[k] + ' ' + yen(s.cardDetail[k]); }).join('・');
+        parts.push(s.name + '：' + det + (s.cardExcl ? '（伝票側のオンリーワン ' + yen(s.cardExcl) + ' は二重計上を避けて差し引き済み）' : ''));
+      });
+      h += '<div class="memo">カード・現金の仕入高を取り込み済みです。' + parts.join('／') + '</div>';
+    }
     h += (M.notes || []).map(function(n) { return '<div class="memo">' + String(n).replace(/</g, '&lt;') + '</div>'; }).join('');
     return h + '</div>';
   }
