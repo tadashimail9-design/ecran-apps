@@ -54,6 +54,16 @@ td.bad{background:var(--badbg);color:var(--bad);font-weight:700}
   <div class="sub" id="sub">読み込み中…</div>
   <div class="controls">
     <select id="ymSel"></select>
+    <select id="tocSel">
+      <option value="">項目へ移動…</option>
+      <option value="diagTop">AI診断</option>
+      <option value="cardKan">神辺店（週次・日別・時間帯・仕入）</option>
+      <option value="cardKino">木之庄店（週次・日別・時間帯・仕入）</option>
+      <option value="plGrid">月報</option>
+      <option value="staffGrid">スタッフの労働時間</option>
+      <option value="deptGrid">部門別・ABC</option>
+      <option value="utilGrid">光熱使用量</option>
+    </select>
     <button id="reloadBtn">更新</button>
     <button id="printBtn">印刷</button>
     <a href="./">スマホ版（着地・異常）へ</a>
@@ -201,7 +211,7 @@ td.bad{background:var(--badbg);color:var(--bad);font-weight:700}
     st.daily.forEach(function(r){ if (r.sales !== null) { cumSales += r.sales; cumCust += r.customers || 0; elapsed++; } });
     var isCur = ym === (new Date().getFullYear() + '-' + ('0' + (new Date().getMonth() + 1)).slice(-2));
     var landing = elapsed ? Math.round(cumSales / elapsed * dim) : 0;
-    var h = '<div class="card"><h2>' + st.name + '</h2>';
+    var h = '<div class="card" id="' + (st.name === '神辺店' ? 'cardKan' : 'cardKino') + '"><h2>' + st.name + '</h2>';
     var dg = storeDiag(W, st.name);
     h += '<div class="kpi"><span>月の累計 <b>' + yen(cumSales) + '</b></span>';
     if (st.target) h += '<span>月間目標 <b>' + yen(st.target) + '</b></span>';
@@ -557,6 +567,12 @@ td.bad{background:var(--badbg);color:var(--bad);font-weight:700}
   }
   bindToggle('docsToggle', 'docsRow', '資料');
   bindToggle('weeklyToggle', 'weeklyWrap', '週報');
+  document.getElementById('tocSel').addEventListener('change', function(){
+    if (!this.value) return;
+    var t = document.getElementById(this.value);
+    if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    this.value = '';
+  });
   load();
 })();
 </script>
