@@ -58,6 +58,10 @@ button{font:inherit;cursor:pointer}
 .foot{font-size:11.5px;color:var(--mut);margin-top:16px;line-height:1.8}
 .foot a{color:var(--mut)}
 .hidden{display:none}
+.escbox{margin-top:10px;border-top:1px dashed var(--line);padding-top:8px}
+.escbox .btn{margin:4px 6px 4px 0}
+.btn:disabled{cursor:default}
+iframe.pdf{width:100%;height:420px;border:1px solid var(--line);border-radius:8px;background:#fff}
 </style>
 </head>
 <body>
@@ -184,6 +188,7 @@ function renderDays() {
       var sq = r.square[d.date];
       if (sq && sq.memo) html += '<div class="kv"><div>Squareメモ</div><div class="v">' + esc(sq.memo) + '</div></div>';
       html += '<div class="small mut" style="margin-top:6px">' + cmpLabel + 'の比較は上の「' + esc(v.fujiStatus || '—') + '」がその日の状態です。</div>';
+      html += escBlockHtml(d);
       html += '</div>';
     }
   });
@@ -195,6 +200,86 @@ function renderDays() {
       renderDays();
     });
   });
+  Array.prototype.forEach.call(box.querySelectorAll('[data-esc]'), function (btn) {
+    btn.addEventListener('click', function () { escTap(btn); });
+  });
+}
+
+function escBlockHtml(d) {
+  var es = d.esc || {};
+  var h = '<div class="escbox"><div class="small" style="font-weight:700">確認の手続き</div>';
+  if (!es.bad) {
+    h += '<div><button class="btn" disabled style="opacity:.45">社員グループに聞く</button>';
+    if (state.store === 'kan') h += '<button class="btn" disabled style="opacity:.45">フジ事務センターへFAX</button>';
+    h += '</div><div class="small mut">要確認の日だけ押せます。</div>';
+  } else if (state.store === 'kan') {
+    if (es.staffAskedAt) h += '<button class="btn" disabled>社員へ送信済み（' + esc(es.staffAskedAt) + '）</button>';
+    else h += '<button class="btn" data-esc="ask" data-date="' + d.date + '">社員グループに聞く</button>';
+    if (es.faxQueuedAt) h += '<button class="btn" disabled>FAX送信済み（' + esc(es.faxQueuedAt) + '）</button>';
+    else if (es.staffAskedAt) h += '<button class="btn" data-esc="fax" data-date="' + d.date + '">フジ事務センターへFAX</button>';
+    else h += '<button class="btn" disabled style="opacity:.45">フジ事務センターへFAX</button><div class="small mut">まず社員グループに聞くと、FAXが押せるようになります。</div>';
+  } else {
+    if (es.staffAskedAt) h += '<button class="btn" disabled>社員へ送信済み（' + esc(es.staffAskedAt) + '）</button>';
+    else h += '<button class="btn" data-esc="ask" data-date="' + d.date + '">社員グループに聞く</button>';
+    h += '<div class="small mut">返事の内容を理由にして、過不足処理をしてください。</div>';
+  }
+  h += '<div class="small" data-escmsg="' + d.date + '"></div>';
+  h += '<div data-escfax="' + d.date + '"></div>';
+  h += '</div>';
+  return h;
+}
+
+function escMsg(date, text) {
+  var el = document.querySelector('[data-escmsg="' + date + '"]');
+  if (el) el.textContent = text;
+}
+
+function escTap(btn) {
+  var act = btn.getAttribute('data-esc'), date = btn.getAttribute('data-date');
+  if (act === 'ask') {
+    if (btn.getAttribute('data-armed')) {
+      btn.disabled = true; btn.textContent = '送信しています…';
+      api({ action: 'escAsk', store: state.store, date: date }).then(function (j) {
+        if (j.ok) { escMsg(date, '社員グループへ送りました。'); loadReport(); }
+        else { btn.disabled = false; btn.textContent = '社員グループに聞く'; escMsg(date, j.error || '送信できませんでした'); }
+      }).catch(function () { btn.disabled = false; btn.textContent = '社員グループに聞く'; escMsg(date, '通信に失敗しました。'); });
+    } else {
+      btn.setAttribute('data-armed', '1');
+      btn.textContent = '確認：この内容で送信する';
+      escMsg(date, state.store === 'kan'
+        ? '社員グループ（事務所担当）へ、フジとの売上の違いについて確認のメッセージを送ります。'
+        : '社員グループ（事務所担当）へ、入金額の差について確認のメッセージを送ります。');
+    }
+    return;
+  }
+  if (act === 'fax') {
+    btn.disabled = true; btn.textContent = 'PDFを作成しています…';
+    api({ action: 'escFaxPreview', date: date }).then(function (j) {
+      btn.disabled = false; btn.textContent = 'フジ事務センターへFAX';
+      if (!j.ok) { escMsg(date, j.error || 'PDFを作成できませんでした'); return; }
+      var bin = atob(j.base64), bytes = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      var url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+      var box = document.querySelector('[data-escfax="' + date + '"]');
+      box.innerHTML = '<iframe class="pdf" src="' + url + '"></iframe>' +
+        '<div style="margin-top:6px"><button class="btn" data-escsend="' + date + '">これで送る</button> ' +
+        '<a href="' + url + '" target="_blank" rel="noopener">PDFを別画面で開く</a></div>';
+      box.querySelector('[data-escsend]').addEventListener('click', function () { escFaxSend(this, date); });
+    }).catch(function () { btn.disabled = false; btn.textContent = 'フジ事務センターへFAX'; escMsg(date, '通信に失敗しました。'); });
+  }
+}
+
+function escFaxSend(btn, date) {
+  if (!btn.getAttribute('data-armed')) {
+    btn.setAttribute('data-armed', '1');
+    btn.textContent = '確認：本当にFAXを送りますか';
+    return;
+  }
+  btn.disabled = true; btn.textContent = '送信キューに入れています…';
+  api({ action: 'escFaxSend', date: date }).then(function (j) {
+    if (j.ok) { escMsg(date, 'FAX送信キューに入れました。送信結果はLINEに届きます。'); loadReport(); }
+    else { btn.disabled = false; btn.textContent = 'これで送る'; escMsg(date, j.error || '送信できませんでした'); }
+  }).catch(function () { btn.disabled = false; btn.textContent = 'これで送る'; escMsg(date, '通信に失敗しました。'); });
 }
 
 function renderKasoku(rows) {
