@@ -257,12 +257,12 @@ td.bad{background:var(--badbg);color:var(--bad);font-weight:700}
         var bTot = bd.totals.reduce(function(t, x){ return t + x.amt; }, 0);
         var cTot = bd.totals.reduce(function(t, x){ return t + x.count; }, 0);
         var cuTot = bd.totals.reduce(function(t, x){ return t + x.customers; }, 0);
-        h += '<h3 id="secHourly' + suf + '">時間帯別売上（税抜）</h3><div class="memo">判断：売上の山と労働時間の山が合っているかを見ます。レジの会計時刻で集計（' + bd.days + '日分）。帯はモーニング／ランチ／ティータイムで、労働時間の表とそろえています。</div>';
+        h += '<h3 id="secHourly' + suf + '">時間帯別売上（税抜）</h3><div class="memo">判断：売上の山と労働時間の山が合っているかを見ます。レジの会計時刻で集計（' + bd.days + '日分）。帯はモーニング／ランチ／ティータイムで、労働時間も同じ帯で集計しています（労働時間の表の区切りとは別です）。</div>';
         h += '<table><tr><th>時間帯</th><th>売上</th><th>構成比</th><th>会計数</th><th>客数</th>' + (bsx ? '<th>労働時間</th><th>人時売上高</th>' : '') + '</tr>';
         bd.totals.forEach(function(b, i){
           h += '<tr><td>' + bd.labels[i] + '</td><td>' + yen(b.amt) + '</td><td>' + (bTot ? pct1(b.amt / bTot * 100) : '—') + '</td><td>' + num(b.count) + '</td><td>' + num(b.customers) + '</td>';
           if (bsx) {
-            var hrs = (bsx.bandTotals || [])[i] || 0;
+            var hrs = (bsx.mealBandTotals || [])[i] || 0;
             h += '<td>' + (hrs ? (Math.round(hrs * 10) / 10) + 'h' : '—') + '</td><td>' + (hrs ? yen(b.amt / hrs) : '—') + '</td>';
           }
           h += '</tr>';
