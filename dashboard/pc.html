@@ -414,7 +414,7 @@ td.bad{background:var(--badbg);color:var(--bad);font-weight:700}
       ['売上高（税抜）', 'sales', v], ['　目標達成率', 'ach', p], ['　前年同月比', 'yoy', p],
       ['期首棚卸高', 'open', v], ['当月仕入高', 'buy', v], ['　仕入割合（月初からの累計）', 'buyShare', p],
       ['期末棚卸高', 'close', v], ['売上原価', 'cogs', v], ['売上総利益（粗利）', 'gross', v],
-      ['　原価率', 'cogsR', p], ['人件費（社長分を含む概算）', 'labor', v], ['　人件費率', 'laborR', p],
+      ['　原価率', 'cogsR', p], ['人件費（社長シフト分を含む）', 'labor', v], ['　人件費率', 'laborR', p],
       ['　FL比率（原価率＋人件費率）', 'fl', p], ['粗利 − 人件費', 'afterFl', v],
       ['その他経費（集計できた分のみ）', 'other', v], ['営業利益（速報・参考）', 'op', v]
     ];
@@ -434,7 +434,7 @@ td.bad{background:var(--badbg);color:var(--bad);font-weight:700}
     });
     h += '<tr><td>来客数</td>' + [M.stores[0], M.stores[1], M.total].map(function(s) { return '<td>' + num(s.customers || 0) + '人</td>'; }).join('') + '</tr>';
     h += '<tr><td>客単価</td>' + [M.stores[0], M.stores[1], M.total].map(function(s) { return '<td>' + v(s.unit) + '</td>'; }).join('') + '</tr>';
-    h += '<tr><td>労働時間（社長分を含む）</td>' + [M.stores[0], M.stores[1], M.total].map(function(s) { return '<td>' + (s.hours ? (Math.round(s.hours * 10) / 10) + 'h' : '—') + '</td>'; }).join('') + '</tr>';
+    h += '<tr><td>労働時間（社長シフト分を含む）</td>' + [M.stores[0], M.stores[1], M.total].map(function(s) { return '<td>' + (s.hours ? (Math.round(s.hours * 10) / 10) + 'h' : '—') + '</td>'; }).join('') + '</tr>';
     h += '<tr><td>人時売上高</td>' + [M.stores[0], M.stores[1], M.total].map(function(s) { return '<td>' + v(s.perHour) + '</td>'; }).join('') + '</tr>';
     h += '</table>';
     h += (M.notes || []).map(function(n) { return '<div class="memo">' + String(n).replace(/</g, '&lt;') + '</div>'; }).join('');
