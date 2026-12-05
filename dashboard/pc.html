@@ -426,6 +426,7 @@ td.bad{background:var(--badbg);color:var(--bad);font-weight:700}
     var estL = M.stores.some(function(s){ return s.estLabor; });
     if (estC || estO) rows = rows.map(function(r) {
       if (estL && r[1] === 'labor') return ['人件費（社長シフト分を含む・概算）', r[1], r[2]];
+      if (estL && r[1] === 'laborR') return ['　人件費率（概算）', r[1], r[2]];
       if (estO && r[1] === 'other') return ['その他経費（前月の実績・概算）', r[1], r[2]];
       if ((estC && ['close', 'cogs', 'gross', 'cogsR', 'fl', 'afterFl'].indexOf(r[1]) >= 0) || ((estC || estO || estU) && r[1] === 'op') || (estU && r[1] === 'util')) return [r[0] + '（概算）', r[1], r[2]];
       return r;
@@ -449,7 +450,7 @@ td.bad{background:var(--badbg);color:var(--bad);font-weight:700}
     if (!key) return;
     fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ token: key, action: 'monthly', ym: sel.value }) })
       .then(function(r){ return r.json(); })
-      .then(function(d){ if (d.ok) document.getElementById('plGrid').innerHTML = plSection(d); })
+      .then(function(d){ if (d.ok) { document.getElementById('plGrid').innerHTML = plSection(d); document.getElementById('utilGrid').innerHTML = utilSection(d); } })
       .catch(function(){});
   }
   function load() {
@@ -468,7 +469,6 @@ td.bad{background:var(--badbg);color:var(--bad);font-weight:700}
         if (db) db.addEventListener('click', function(){ diagnose(db); });
         document.getElementById('storeGrid').innerHTML = W.stores.map(function(st){ return storeCard(st, W); }).join('');
         document.getElementById('staffGrid').innerHTML = staffSection(W);
-        document.getElementById('utilGrid').innerHTML = utilSection(d);
         document.getElementById('main').style.display = 'block';
         loadMonthly();
       })
