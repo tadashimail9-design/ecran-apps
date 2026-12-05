@@ -190,8 +190,8 @@ td.bad{background:var(--badbg);color:var(--bad);font-weight:700}
     st.weeks.forEach(function(w){
       h += '<tr><td>' + w.label + '（' + w.from.slice(5).replace('-', '/') + '〜' + w.to.slice(5).replace('-', '/') + '）</td>';
       h += '<td>' + (w.sales === null ? '—' : yen(w.sales)) + '</td>';
-      if (w.sales !== null && w.yoySales) {
-        var d = Math.round(w.sales / w.yoySales * 1000) / 10;
+      if (w.sales !== null && (w.yoyToDate || w.yoySales)) {
+        var d = Math.round(w.sales / (w.yoyToDate || w.yoySales) * 1000) / 10;
         h += '<td class="' + (d < 100 ? 'neg' : 'pos') + '">' + d.toFixed(1) + '%</td>';
       } else h += '<td>—</td>';
       h += '<td>' + (w.customers === null ? '—' : num(w.customers)) + '</td>';
@@ -201,7 +201,7 @@ td.bad{background:var(--badbg);color:var(--bad);font-weight:700}
     });
     var totPurch = st.weeks.reduce(function(t, w){ return t + (w.purch || 0); }, 0);
     h += '<tr class="tot"><td>合計</td><td>' + yen(cumSales) + '</td><td></td><td>' + num(cumCust) + '</td><td>' + (cumCust ? yen(cumSales / cumCust) : '—') + '</td><td></td><td>' + (cumSales ? pct1(totPurch / cumSales * 100) : '—') + '</td></tr></table>';
-    h += '<div class="memo">日割目標の達成は、集計済みの日までの日割目標と比べた数字です。原価率（目安）は、その週の仕入÷その週の売上です。週の初めは伝票の取り込みが少なく、低めに出ます。月の確定値は棚卸まで含めた月報で見ます。</div>';
+    h += '<div class="memo">日割目標の達成と前年同週比は、集計済みの日までの数字と比べています。原価率（目安）は、その週の仕入÷その週の売上です。週の初めは伝票の取り込みが少なく、低めに出ます。月の確定値は棚卸まで含めた月報で見ます。</div>';
 
     // 日別グラフ
     h += '<h3>日別</h3><div class="memo">判断：落ちた日が単発か、同じ曜日に続いているかを見る。</div>';
