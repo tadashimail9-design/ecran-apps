@@ -417,8 +417,8 @@ td.bad{background:var(--badbg);color:var(--bad);font-weight:700}
       ['　原価率', 'cogsR', p], ['人件費（社長シフト分を含む）', 'labor', v], ['　人件費率', 'laborR', p],
       ['　FL比率（原価率＋人件費率）', 'fl', p], ['粗利 − 人件費', 'afterFl', v],
       ['家賃・営業料', 'rent', v],
-      ['光熱費', 'util', v], ['支払手数料', 'fees', v], ['販促費', 'promo', v],
-      ['その他経費（集計できた分のみ）', 'other', v], ['営業利益（速報・参考）', 'op', v]
+      ['光熱費', 'util', v],
+      ['その他経費（集計できた分のみ）', 'other', v], ['営業利益（速報・参考）', 'op', v], ['　営業利益率', 'opR', p]
     ];
     var estC = M.stores.some(function(s){ return s.estClose; });
     var estO = M.stores.some(function(s){ return s.estOther; });
@@ -429,8 +429,7 @@ td.bad{background:var(--badbg);color:var(--bad);font-weight:700}
       if (estL && r[1] === 'labor') return ['人件費（社長シフト分を含む・概算）', r[1], r[2]];
       if (estL && r[1] === 'laborR') return ['　人件費率（概算）', r[1], r[2]];
       if (estO && r[1] === 'other') return ['その他経費（前月の実績・概算）', r[1], r[2]];
-      if (estF && (r[1] === 'fees' || r[1] === 'promo')) return [r[0] + '（概算）', r[1], r[2]];
-      if ((estC && ['close', 'cogs', 'gross', 'cogsR', 'fl', 'afterFl'].indexOf(r[1]) >= 0) || ((estC || estO || estU || estF) && r[1] === 'op') || (estU && r[1] === 'util')) return [r[0] + '（概算）', r[1], r[2]];
+      if ((estC && ['close', 'cogs', 'gross', 'cogsR', 'fl', 'afterFl'].indexOf(r[1]) >= 0) || ((estC || estO || estU || estF) && (r[1] === 'op' || r[1] === 'opR')) || (estU && r[1] === 'util')) return [r[0] + '（概算）', r[1], r[2]];
       return r;
     });
     var h = '<div class="card"><h2>月報（月次損益・' + M.ym.replace('-', '年') + '月' + (M.isCurrent ? '・途中経過' : '') + '）</h2>';
