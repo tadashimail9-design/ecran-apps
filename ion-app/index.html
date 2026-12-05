@@ -122,12 +122,16 @@ function loadProv() {
   callApi({ action: 'getProvisional', card: state.card, ym: provYmValue() }).then(function (j) {
     if (j.rows && j.rows.length) showProvRows(j.rows);
     else document.getElementById('provResult').style.display = 'none';
+    document.getElementById('provCsvMsg').innerHTML = (j.month && j.month.status === '一時CSV作成済' && j.month.csvUrl)
+      ? '作成済みです <a class="btn" href="' + j.month.csvUrl + '" target="_blank">CSVを開く</a>' : '';
     refreshProvDashState();
   }).catch(function () {});
 }
 
 function showProvRows(rows) {
   document.getElementById('provResult').style.display = '';
+  document.getElementById('provDashMsg').textContent = '';
+  document.getElementById('btnProvDash').textContent = '経営ダッシュボードに取り込む';
   var tb = document.querySelector('#provTable tbody');
   tb.innerHTML = '';
   rows.forEach(function (r) {
@@ -231,6 +235,10 @@ function loadLines(key) {
 function showLines(j) {
   document.getElementById('finalResult').style.display = '';
   var m = j.month;
+  document.getElementById('finalDashMsg').textContent = '';
+  document.getElementById('btnFinalDash').textContent = '経営ダッシュボードに取り込む';
+  document.getElementById('finalCsvMsg').innerHTML = (m.status === '確定CSV作成済' && m.csvUrl)
+    ? '作成済みです <a class="btn" href="' + m.csvUrl + '" target="_blank">CSVを開く</a>' : '';
   document.getElementById('finalInfo').innerHTML =
     '請求金額：' + yen(m.billTotal) + '／支払日：' + esc(m.payDate) + '／状態：' + esc(m.status);
   var cb = document.getElementById('compareBox');
@@ -333,11 +341,14 @@ document.getElementById('btnFinalDash').onclick = function () {
 
 function refreshFinalDashState() {
   if (!dashKey() || !state.curKey) return;
-  callApi({ action: 'dashFinalTotals', key: state.curKey }).then(function (t) {
+  var key0 = state.curKey;
+  callApi({ action: 'dashFinalTotals', key: key0 }).then(function (t) {
+    if (state.curKey !== key0) return null;
     var yms = Object.keys(t.byYm).sort();
     if (!yms.length) return;
     var ym0 = yms[0];
     return dashCall({ action: 'getCard' }).then(function (j) {
+      if (state.curKey !== key0) return;
       var ent = (j.card || {})[ym0];
       var e = ent && ent.ion && ent.ion[t.card];
       var msg = document.getElementById('finalDashMsg');
@@ -351,17 +362,19 @@ function refreshFinalDashState() {
 
 function refreshProvDashState() {
   if (!dashKey()) return;
-  var ym = provYmValue();
-  var dashYm = ym.slice(0, 4) + '-' + ym.slice(4, 6);
+  var card0 = state.card, ym0 = provYmValue();
+  var dashYm = ym0.slice(0, 4) + '-' + ym0.slice(4, 6);
   dashCall({ action: 'getCard' }).then(function (j) {
+    if (state.card !== card0 || provYmValue() !== ym0) return;
     var ent = (j.card || {})[dashYm];
-    var e = ent && ent.ion && ent.ion[state.card];
+    var e = ent && ent.ion && ent.ion[card0];
     var msg = document.getElementById('provDashMsg');
     if (e && (e.late || e.early)) {
       msg.innerHTML = '<span class="ok">ダッシュボード取込済み</span>：11日〜末日分 ' + yen(e.late) + (e.lateStage === 'final' ? '（確定）' : '（速報）') + '・' + esc(e.at || '');
       document.getElementById('btnProvDash').textContent = 'ダッシュボード取込済み（更新もできます）';
     } else {
       msg.textContent = '';
+      document.getElementById('btnProvDash').textContent = '経営ダッシュボードに取り込む';
     }
   }).catch(function () {});
 }
