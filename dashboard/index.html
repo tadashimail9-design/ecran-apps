@@ -80,6 +80,10 @@ button.reload{float:right;font-size:12px;padding:5px 12px;border-radius:8px;bord
         <div class="sline small mut" id="hnote-kino"></div>
       </div>
     </div>
+    <div class="card" id="plCard" style="display:none">
+      <h2 id="plTitle">月報（月次損益）</h2>
+      <div id="plBody"></div>
+    </div>
     <div class="card" id="teamCard" style="display:none">
       <h2>今日の体制</h2>
       <div id="team"></div>
@@ -226,8 +230,35 @@ button.reload{float:right;font-size:12px;padding:5px 12px;border-radius:8px;bord
         document.getElementById('msg').style.display = 'none';
         loadHourly();
         loadTeam();
+        loadMonthly();
       })
       .catch(function(){ showMsg('通信できませんでした。電波の良いところで更新してください。'); });
+  }
+
+  function loadMonthly(){
+    if (!key) return;
+    var now = new Date();
+    var prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    var ym = prev.getFullYear() + '-' + ('0' + (prev.getMonth() + 1)).slice(-2);
+    fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ token: key, action: 'monthly', ym: ym }) })
+      .then(function(r){ return r.json(); })
+      .then(function(d){
+        if (!d.ok || !d.monthly) return;
+        var M = d.monthly;
+        document.getElementById('plTitle').textContent = '月報（' + (Number(M.ym.slice(5, 7))) + '月・月次損益）';
+        function p(x){ return (x === null || x === undefined) ? '—' : x.toFixed(1) + '%'; }
+        var t = M.total;
+        var h = '<div class="row" style="align-items:baseline"><span style="font-size:14px">両店 FL比率</span><span class="big">' + p(t.fl) + '</span></div>';
+        h += '<div class="sline small mut">売上 ' + yen(t.sales) + ' ・ 原価率 ' + p(t.cogsR) + ' ・ 人件費率 ' + p(t.laborR) + '</div>';
+        M.stores.forEach(function(s){
+          h += '<div class="sline" style="margin-top:6px"><b>' + s.name + '</b>　FL <b>' + p(s.fl) + '</b></div>';
+          h += '<div class="sline small mut">売上 ' + yen(s.sales) + ' ・ 原価率 ' + p(s.cogsR) + ' ・ 人件費率 ' + p(s.laborR) + ' ・ 前年比 ' + p(s.yoy) + '</div>';
+        });
+        h += '<div class="sline small mut" style="margin-top:6px">詳しい内訳はPC版（週次分析）の月報で見られます</div>';
+        document.getElementById('plBody').innerHTML = h;
+        document.getElementById('plCard').style.display = 'block';
+      })
+      .catch(function(){});
   }
   function loadHourly(){
     if (!key) return;

@@ -63,6 +63,7 @@ td.bad{background:var(--badbg);color:var(--bad);font-weight:700}
   <div id="main" style="display:none">
     <div id="diagTop"></div>
     <div class="grid2" id="storeGrid"></div>
+    <div id="plGrid"></div>
     <div id="staffGrid"></div>
     <div id="utilGrid"></div>
     <div class="foot">仕入は伝票AIの確定分（税抜）です。取り込みが進むと増えます。コーヒー流通センターは月報側で扱うため、ここには含みません。仕入割合は「月初めからの累計」で見ます（直近1週間だけでは見ません）。最初の週は伝票の取り込みが少なく、割合がぶれやすい時期です。</div>
@@ -403,6 +404,42 @@ td.bad{background:var(--badbg);color:var(--bad);font-weight:700}
     return h;
   }
 
+
+  function plSection(d) {
+    var M = d.monthly;
+    if (!M) return '';
+    function v(x) { return (x === null || x === undefined) ? '—' : yen(x); }
+    function p(x) { return (x === null || x === undefined) ? '—' : x.toFixed(1) + '%'; }
+    var rows = [
+      ['売上高（税抜）', 'sales', v], ['　目標達成率', 'ach', p], ['　前年同月比', 'yoy', p],
+      ['期首棚卸高', 'open', v], ['当月仕入高', 'buy', v], ['　仕入割合（月初からの累計）', 'buyShare', p],
+      ['期末棚卸高', 'close', v], ['売上原価', 'cogs', v], ['売上総利益（粗利）', 'gross', v],
+      ['　原価率', 'cogsR', p], ['人件費（社長分を含む概算）', 'labor', v], ['　人件費率', 'laborR', p],
+      ['　FL比率（原価率＋人件費率）', 'fl', p], ['粗利 − 人件費', 'afterFl', v],
+      ['その他経費（集計できた分のみ）', 'other', v], ['営業利益（速報・参考）', 'op', v]
+    ];
+    var h = '<div class="card"><h2>月報（月次損益・' + M.ym.replace('-', '年') + '月' + (M.isCurrent ? '・途中経過' : '') + '）</h2>';
+    h += '<div class="memo">判断：原価率・人件費率・FL比率で月の体質を見る。FLは原価率＋人件費率です。</div>';
+    h += '<table><tr><th>項目</th><th>神辺店</th><th>木之庄店</th><th>2店合計</th></tr>';
+    rows.forEach(function(r) {
+      var bold = r[1] === 'fl';
+      h += '<tr' + (bold ? ' class="tot"' : '') + '><td>' + r[0] + '</td>' + [M.stores[0], M.stores[1], M.total].map(function(s) { return '<td>' + r[2](s[r[1]]) + '</td>'; }).join('') + '</tr>';
+    });
+    h += '<tr><td>来客数</td>' + [M.stores[0], M.stores[1], M.total].map(function(s) { return '<td>' + num(s.customers || 0) + '人</td>'; }).join('') + '</tr>';
+    h += '<tr><td>客単価</td>' + [M.stores[0], M.stores[1], M.total].map(function(s) { return '<td>' + v(s.unit) + '</td>'; }).join('') + '</tr>';
+    h += '<tr><td>労働時間（社長分を含む）</td>' + [M.stores[0], M.stores[1], M.total].map(function(s) { return '<td>' + (s.hours ? (Math.round(s.hours * 10) / 10) + 'h' : '—') + '</td>'; }).join('') + '</tr>';
+    h += '<tr><td>人時売上高</td>' + [M.stores[0], M.stores[1], M.total].map(function(s) { return '<td>' + v(s.perHour) + '</td>'; }).join('') + '</tr>';
+    h += '</table>';
+    h += (M.notes || []).map(function(n) { return '<div class="memo">' + String(n).replace(/</g, '&lt;') + '</div>'; }).join('');
+    return h + '</div>';
+  }
+  function loadMonthly() {
+    if (!key) return;
+    fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ token: key, action: 'monthly', ym: sel.value }) })
+      .then(function(r){ return r.json(); })
+      .then(function(d){ if (d.ok) document.getElementById('plGrid').innerHTML = plSection(d); })
+      .catch(function(){});
+  }
   function load() {
     if (!key) { showMsg('アクセスキーがありません。スマホ版を先に開いてから、このページを開いてください。'); return; }
     document.getElementById('sub').textContent = '読み込み中…';
@@ -421,6 +458,7 @@ td.bad{background:var(--badbg);color:var(--bad);font-weight:700}
         document.getElementById('staffGrid').innerHTML = staffSection(W);
         document.getElementById('utilGrid').innerHTML = utilSection(d);
         document.getElementById('main').style.display = 'block';
+        loadMonthly();
       })
       .catch(function(){ showMsg('通信できませんでした。'); });
   }
