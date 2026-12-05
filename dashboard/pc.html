@@ -469,7 +469,7 @@ td.bad{background:var(--badbg);color:var(--bad);font-weight:700}
         var yoyTxt = c.yoy === null ? '—' : ((c.yoy > 0 ? '+' : '') + c.yoy + '%');
         var yoyStyle = (c.yoy !== null && Math.abs(c.yoy) >= 20) ? ' style="color:#dc2626;font-weight:bold"' : '';
         var last3 = c.last3.map(function (x) { return Number(x.ym.slice(5, 7)) + '月 ' + x.val.toLocaleString('ja-JP'); }).join(' ・ ');
-        h += '<tr><td>' + c.cat + '</td><td>' + c.ym.replace('-', '年') + '月</td><td><b>' + c.val.toLocaleString('ja-JP') + c.unit + '</b></td><td>' + (c.prevYear === null ? '—' : c.prevYear.toLocaleString('ja-JP') + c.unit) + '</td><td' + yoyStyle + '>' + yoyTxt + '</td><td>' + last3 + '</td></tr>';
+        h += '<tr><td>' + c.cat + '</td><td>' + c.ym.replace('-', '年') + '月</td><td>' + (c.val === null ? '—' : '<b>' + c.val.toLocaleString('ja-JP') + c.unit + '</b>') + '</td><td>' + (c.prevYear === null ? '—' : c.prevYear.toLocaleString('ja-JP') + c.unit) + '</td><td' + yoyStyle + '>' + yoyTxt + '</td><td>' + last3 + '</td></tr>';
       });
       h += '</table>';
       if (st.name === '木之庄店') h += '<div class="memo">水道は2か月ごとの検針のため、検針月の分を載せています。</div>';
