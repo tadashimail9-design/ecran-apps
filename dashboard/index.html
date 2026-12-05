@@ -140,12 +140,24 @@ button.reload{float:right;font-size:12px;padding:5px 12px;border-radius:8px;bord
   function drawChart(el, hours){
     var max = 0, peak = null;
     hours.forEach(function(x){ if (x.amount > max) { max = x.amount; peak = x; } });
-    var W = 340, Hh = 118, pb = 16, n = hours.length, bw = W / n;
+    var W = 340, Hh = 118, pb = 16, lp = 32, tp = 8, n = hours.length;
+    var plotW = W - lp, plotH = Hh - pb - tp, bw = plotW / n;
+    var steps = [1000, 2000, 5000, 10000, 20000, 50000, 100000];
+    var step = steps[steps.length - 1];
+    for (var si = 0; si < steps.length; si++) { if (max / steps[si] <= 4) { step = steps[si]; break; } }
+    var top = Math.max(step, Math.ceil(max / step) * step);
+    function yOf(v){ return Hh - pb - (v / top) * plotH; }
+    function yFmt(v){ return v >= 10000 ? (Math.round(v / 1000) / 10) + '万' : v.toLocaleString('ja-JP'); }
     var svg = '<svg viewBox="0 0 ' + W + ' ' + Hh + '" style="width:100%;height:auto;display:block">';
+    for (var gv = step; gv <= top; gv += step) {
+      svg += '<line x1="' + lp + '" y1="' + yOf(gv).toFixed(1) + '" x2="' + W + '" y2="' + yOf(gv).toFixed(1) + '" stroke="var(--line)" stroke-width="0.7" stroke-dasharray="3 2"/>';
+      svg += '<text x="' + (lp - 3) + '" y="' + (yOf(gv) + 2.5).toFixed(1) + '" font-size="8" text-anchor="end" fill="var(--mut)">¥' + yFmt(gv) + '</text>';
+    }
+    svg += '<line x1="' + lp + '" y1="' + yOf(0).toFixed(1) + '" x2="' + W + '" y2="' + yOf(0).toFixed(1) + '" stroke="var(--line)" stroke-width="0.8"/>';
     hours.forEach(function(x, i){
-      var bh = max ? x.amount / max * (Hh - pb - 8) : 0;
-      svg += '<rect x="' + (bw * i + bw * 0.2).toFixed(1) + '" y="' + (Hh - pb - bh).toFixed(1) + '" width="' + (bw * 0.6).toFixed(1) + '" height="' + bh.toFixed(1) + '" rx="1.5" fill="var(--acc)" opacity="0.85"/>';
-      svg += '<text x="' + (bw * i + bw / 2).toFixed(1) + '" y="' + (Hh - 3) + '" font-size="8.5" text-anchor="middle" fill="var(--mut)">' + x.h + '</text>';
+      var bh = top ? x.amount / top * plotH : 0;
+      svg += '<rect x="' + (lp + bw * i + bw * 0.2).toFixed(1) + '" y="' + (Hh - pb - bh).toFixed(1) + '" width="' + (bw * 0.6).toFixed(1) + '" height="' + bh.toFixed(1) + '" rx="1.5" fill="var(--acc)" opacity="0.85"/>';
+      svg += '<text x="' + (lp + bw * i + bw / 2).toFixed(1) + '" y="' + (Hh - 3) + '" font-size="8.5" text-anchor="middle" fill="var(--mut)">' + x.h + '</text>';
     });
     svg += '</svg>';
     document.getElementById(el).innerHTML = svg;
