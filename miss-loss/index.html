@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ミス・ロス記録</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif; background: #f4f2ed; color: #2b2620; }
+  header { background: #3d3428; color: #fff; padding: 14px 16px; }
+  header h1 { margin: 0; font-size: 19px; }
+  header .sub { font-size: 12px; opacity: .8; margin-top: 3px; }
+  main { max-width: 760px; margin: 0 auto; padding: 12px; }
+  .bar { display: flex; gap: 8px; align-items: center; margin: 4px 0 12px; }
+  select { font-size: 16px; padding: 8px; border-radius: 8px; border: 1px solid #c9c2b4; background: #fff; }
+  .note { font-size: 12px; color: #6b6252; }
+  .person { background: #fff; border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; box-shadow: 0 1px 3px rgba(0,0,0,.08); cursor: pointer; }
+  .person.open { outline: 2px solid #b98a2f; }
+  .p-head { display: flex; justify-content: space-between; align-items: baseline; }
+  .p-name { font-size: 17px; font-weight: 700; }
+  .p-total { font-size: 13px; color: #6b6252; }
+  .p-total b { font-size: 20px; color: #b3261e; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .chip { font-size: 13px; background: #efe9dd; border-radius: 999px; padding: 4px 10px; }
+  .chip b { font-size: 15px; }
+  .chip.zero { opacity: .45; }
+  .p-amt { font-size: 13px; color: #6b6252; margin-top: 6px; }
+  .detail { display: none; margin-top: 10px; border-top: 1px solid #eee5d3; padding-top: 8px; cursor: default; }
+  .person.open .detail { display: block; }
+  .d-cat { font-size: 13px; font-weight: 700; color: #3d3428; margin: 10px 0 4px; }
+  .rec { font-size: 14px; padding: 7px 0; border-bottom: 1px dashed #e6dfd0; }
+  .rec:last-child { border-bottom: none; }
+  .rec .meta { font-size: 12px; color: #6b6252; }
+  .rec .amt { color: #b3261e; font-weight: 700; }
+  .ref { opacity: .65; }
+  .dup { background: #fdf3e3; border-radius: 8px; padding: 7px 8px; margin: 4px 0; }
+  .tag { font-size: 11px; background: #b98a2f; color: #fff; border-radius: 4px; padding: 1px 6px; margin-left: 6px; }
+  .empty, .loading, .error { text-align: center; padding: 32px 0; color: #6b6252; }
+  .error { color: #b3261e; }
+</style>
+</head>
+<body>
+<header>
+  <h1>ミス・ロス記録</h1>
+  <div class="sub" id="updated">読み込み中…</div>
+</header>
+<main>
+  <div class="bar">
+    <select id="month"></select>
+    <span class="note">期限切れのロスは本人の件数に入りません</span>
+  </div>
+  <div id="list"><div class="loading">読み込み中…</div></div>
+</main>
+<script>
+var API = 'https://script.google.com/macros/s/AKfycbwAvTORvMMw706e4YJavpKKxEK3M7H4o8GuCr55EMpA-W9Mjwxi4tt0ayAxpXVKGjX93g/exec';
+var CATS = ['会計ミス', '作り間違い', '破損報告', 'ロス報告'];
+var DATA = null;
+var openPerson = '';
+
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function yen(n) { return '¥' + Number(n).toLocaleString('ja-JP'); }
+function monthLabel(ym) { var p = ym.split('-'); return p[0] + '年' + Number(p[1]) + '月'; }
+
+function filtered() {
+  var m = document.getElementById('month').value;
+  return DATA.records.filter(function (r) { return !m || r.month === m; });
+}
+
+function render() {
+  var recs = filtered();
+  var people = {};
+  recs.forEach(function (r) {
+    if (!people[r.person]) people[r.person] = { name: r.person, counted: [], ref: [], dup: [], latest: '' };
+    var p = people[r.person];
+    if (r.date > p.latest) p.latest = r.date;
+    if (r.dup) p.dup.push(r);
+    else if (r.personal) p.counted.push(r);
+    else p.ref.push(r);
+  });
+  var list = Object.keys(people).map(function (k) { return people[k]; });
+  list.sort(function (a, b) {
+    if (b.counted.length !== a.counted.length) return b.counted.length - a.counted.length;
+    return a.latest < b.latest ? 1 : -1;
+  });
+  var el = document.getElementById('list');
+  if (!list.length) { el.innerHTML = '<div class="empty">記録がありません</div>'; return; }
+  el.innerHTML = list.map(function (p) {
+    var counts = {};
+    CATS.forEach(function (c) { counts[c] = 0; });
+    var amt = 0, hasAmt = false;
+    p.counted.forEach(function (r) {
+      if (counts[r.category] != null) counts[r.category]++;
+      if (r.category === 'ロス報告' && r.amount != null) { amt += r.amount; hasAmt = true; }
+    });
+    var chips = CATS.map(function (c) {
+      return '<span class="chip' + (counts[c] ? '' : ' zero') + '">' + c + ' <b>' + counts[c] + '</b></span>';
+    }).join('');
+    var detail = '';
+    CATS.forEach(function (c) {
+      var rs = p.counted.filter(function (r) { return r.category === c; });
+      if (!rs.length) return;
+      detail += '<div class="d-cat">' + c + '（' + rs.length + '件）</div>' + rs.map(recHtml).join('');
+    });
+    if (p.dup.length) {
+      detail += '<div class="d-cat">保留（同一事案など・件数に入りません）</div>' + p.dup.map(function (r) { return '<div class="dup">' + recHtml(r) + '</div>'; }).join('');
+    }
+    if (p.ref.length) {
+      detail += '<div class="d-cat">参考：期限切れロス（本人の件数に入りません）</div>' + p.ref.map(function (r) { return '<div class="rec ref">' + recInner(r) + '</div>'; }).join('');
+    }
+    return '<div class="person' + (openPerson === p.name ? ' open' : '') + '" data-name="' + esc(p.name) + '">' +
+      '<div class="p-head"><span class="p-name">' + esc(p.name) + '</span>' +
+      '<span class="p-total">合計 <b>' + p.counted.length + '</b> 件</span></div>' +
+      '<div class="chips">' + chips + '</div>' +
+      (hasAmt ? '<div class="p-amt">ロス金額（集計対象分）: ' + yen(amt) + '</div>' : '') +
+      '<div class="detail">' + detail + '</div></div>';
+  }).join('');
+  Array.prototype.forEach.call(el.querySelectorAll('.person'), function (node) {
+    node.addEventListener('click', function (ev) {
+      if (ev.target.closest('.detail')) return;
+      var n = node.getAttribute('data-name');
+      openPerson = (openPerson === n) ? '' : n;
+      render();
+    });
+  });
+}
+
+function recInner(r) {
+  var s = '<div>' + esc(r.content) +
+    (r.qty ? ' <span class="meta">× ' + esc(r.qty) + '</span>' : '') +
+    (r.amount != null ? ' <span class="amt">' + yen(r.amount) + '</span>' : '') + '</div>';
+  s += '<div class="meta">' + esc(r.date) + '／' + esc(r.store) +
+    (r.cause ? '／原因: ' + esc(r.cause) : '') +
+    (r.note ? '／' + esc(r.note) : '') + '</div>';
+  return s;
+}
+function recHtml(r) { return '<div class="rec">' + recInner(r) + '</div>'; }
+
+fetch(API + '?api=missloss').then(function (r) { return r.json(); }).then(function (j) {
+  if (!j.ok) throw new Error(j.error || 'error');
+  DATA = j;
+  document.getElementById('updated').textContent = '台帳から取得：' + j.updated + '／全' + j.records.length + '件';
+  var sel = document.getElementById('month');
+  sel.innerHTML = '<option value="">すべての月</option>' + j.months.map(function (m) {
+    return '<option value="' + m + '">' + monthLabel(m) + '</option>';
+  }).join('');
+  sel.addEventListener('change', render);
+  render();
+}).catch(function (e) {
+  document.getElementById('list').innerHTML = '<div class="error">読み込めませんでした。少し待って開き直してください。</div>';
+  document.getElementById('updated').textContent = '';
+});
+</script>
+</body>
+</html>
