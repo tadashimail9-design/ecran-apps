@@ -15,6 +15,7 @@ h1{font-size:21px;margin:0 0 2px}
 .controls{display:flex;gap:8px;align-items:center;margin-bottom:14px;flex-wrap:wrap}
 .controls select,.controls button{font-size:14px;padding:7px 12px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
 .controls a.off{opacity:.45;pointer-events:none}
+.rowlabel{font-weight:600;align-self:center;min-width:5.2em}
 .controls a{font-size:14px;padding:7px 12px;border-radius:8px;border:1px solid var(--line);background:var(--linkbg);color:var(--acc);text-decoration:none;display:inline-block}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 @media (max-width:900px){.grid2{grid-template-columns:1fr}}
@@ -65,17 +66,23 @@ td.bad{background:var(--badbg);color:var(--bad);font-weight:700}
     <a id="docFuriKan" href="https://drive.google.com/drive/folders/1FJrt_jc7VPpTf-9IFGAb7ko71s17Omhv" target="_blank" rel="noopener">ふりかえり（神辺）</a>
     <a id="docFuriKino" href="https://drive.google.com/drive/folders/1FJrt_jc7VPpTf-9IFGAb7ko71s17Omhv" target="_blank" rel="noopener">ふりかえり（木之庄）</a>
   </div>
-  <div class="controls" id="weeklyRow" style="display:none">
-    <a id="wk1Kan" class="off" href="#" target="_blank" rel="noopener">週報第1週（神辺）</a>
-    <a id="wk1Kino" class="off" href="#" target="_blank" rel="noopener">週報第1週（木之庄）</a>
-    <a id="wk2Kan" class="off" href="#" target="_blank" rel="noopener">週報第2週（神辺）</a>
-    <a id="wk2Kino" class="off" href="#" target="_blank" rel="noopener">週報第2週（木之庄）</a>
-    <a id="wk3Kan" class="off" href="#" target="_blank" rel="noopener">週報第3週（神辺）</a>
-    <a id="wk3Kino" class="off" href="#" target="_blank" rel="noopener">週報第3週（木之庄）</a>
-    <a id="wk4Kan" class="off" href="#" target="_blank" rel="noopener">週報第4週（神辺）</a>
-    <a id="wk4Kino" class="off" href="#" target="_blank" rel="noopener">週報第4週（木之庄）</a>
-    <a id="wk5Kan" class="off" href="#" target="_blank" rel="noopener">週報第5週（神辺）</a>
-    <a id="wk5Kino" class="off" href="#" target="_blank" rel="noopener">週報第5週（木之庄）</a>
+  <div id="weeklyWrap" style="display:none">
+  <div class="controls">
+    <span class="rowlabel">神辺店：</span>
+    <a id="wk1Kan" class="off" href="#" target="_blank" rel="noopener">第1週目</a>
+    <a id="wk2Kan" class="off" href="#" target="_blank" rel="noopener">第2週目</a>
+    <a id="wk3Kan" class="off" href="#" target="_blank" rel="noopener">第3週目</a>
+    <a id="wk4Kan" class="off" href="#" target="_blank" rel="noopener">第4週目</a>
+    <a id="wk5Kan" class="off" href="#" target="_blank" rel="noopener">第5週目</a>
+  </div>
+  <div class="controls">
+    <span class="rowlabel">木之庄店：</span>
+    <a id="wk1Kino" class="off" href="#" target="_blank" rel="noopener">第1週目</a>
+    <a id="wk2Kino" class="off" href="#" target="_blank" rel="noopener">第2週目</a>
+    <a id="wk3Kino" class="off" href="#" target="_blank" rel="noopener">第3週目</a>
+    <a id="wk4Kino" class="off" href="#" target="_blank" rel="noopener">第4週目</a>
+    <a id="wk5Kino" class="off" href="#" target="_blank" rel="noopener">第5週目</a>
+  </div>
   </div>
   <div id="msg" style="display:none"></div>
   <div id="main" style="display:none">
@@ -543,13 +550,13 @@ td.bad{background:var(--badbg);color:var(--bad);font-weight:700}
     var btn = document.getElementById(btnId), row = document.getElementById(rowId);
     btn.addEventListener('click', function(){
       var open = row.style.display !== 'none';
-      row.style.display = open ? 'none' : 'flex';
+      row.style.display = open ? 'none' : '';
       btn.textContent = label + (open ? ' ▾' : ' ▴');
       btn.setAttribute('aria-expanded', open ? 'false' : 'true');
     });
   }
   bindToggle('docsToggle', 'docsRow', '資料');
-  bindToggle('weeklyToggle', 'weeklyRow', '週報');
+  bindToggle('weeklyToggle', 'weeklyWrap', '週報');
   load();
 })();
 </script>
