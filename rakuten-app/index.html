@@ -88,7 +88,8 @@
 <div class="bar">
   <button class="primary" id="finalizeBtn">弥生CSVを作成する</button>
   <button id="fillBtn">注文メールで補完する</button>
-  <span id="csvLink"></span>
+  <button id="dashBtn">経営ダッシュボードに取り込む</button>
+  <span id="csvLink"></span><span id="dashMsg"></span>
 </div>
 
 <div class="modal" id="receiptModal">
@@ -270,6 +271,7 @@ function loadLines() {
     LINES = res.lines;
     render();
     loadReceipts();
+    refreshDashState();
     setMsg('');
   }).catch(function (e) { setMsg(e.message, 'err'); });
 }
@@ -430,6 +432,63 @@ document.getElementById('finalizeBtn').addEventListener('click', function () {
     loadAll(CURRENT.monthId);
   }).catch(function (e) { busy(false); setMsg(e.message, 'err'); });
 });
+var DASH_API = 'https://script.google.com/macros/s/AKfycbwJYdFb3fwXzUbq4TAbcIyW5RnTTdo2mPnR3eQbRyVCkFBKfwfJVfay8K3sW_x9Keo/exec';
+function dashKey() { try { return localStorage.getItem('ecranDashKey') || ''; } catch (e) { return ''; } }
+function dashCall(payload) {
+  var k = dashKey();
+  if (!k) return Promise.reject(new Error('このブラウザにダッシュボードのキーが保存されていません。先に経営ダッシュボードを開いてから押してください'));
+  payload.token = k;
+  return fetch(DASH_API, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(payload) })
+    .then(function (r) { return r.json(); })
+    .then(function (j) { if (!j.ok) throw new Error(j.error || 'ダッシュボード連携でエラー'); return j; });
+}
+document.getElementById('dashBtn').addEventListener('click', function () {
+  if (!CURRENT) return;
+  var btn = this;
+  var msg = document.getElementById('dashMsg');
+  btn.disabled = true; msg.textContent = '取り込み中…';
+  callApi('dashTotals', { monthId: CURRENT.monthId }).then(function (t) {
+    if (t.undecided > 0) throw new Error('科目が未定の行が ' + t.undecided + ' 件あります。先に振り分けてください');
+    var yms = Object.keys(t.byYm).sort();
+    if (!yms.length) throw new Error('仕入高の行がありませんでした');
+    var chain = Promise.resolve();
+    var notes = [];
+    yms.forEach(function (ym) {
+      var e = t.byYm[ym];
+      chain = chain.then(function () {
+        return dashCall({ action: 'seedCard', source: 'rakuten', ym: ym, stage: 'final',
+          kan: { late: e.kan }, kino: { late: e.kino } });
+      });
+      notes.push(ym + ' 神辺 ' + yen(e.kan) + '／木之庄 ' + yen(e.kino));
+    });
+    return chain.then(function () { return notes; });
+  }).then(function (notes) {
+    msg.innerHTML = '<span style="color:#15803d">取り込みました</span>（利用月・税抜 ' + notes.join('、') + '）';
+    btn.textContent = 'ダッシュボード取込済み（更新もできます）';
+  }).catch(function (e) { msg.innerHTML = '<span style="color:#b91c1c">' + esc(e.message) + '</span>'; })
+    .then(function () { btn.disabled = false; });
+});
+function refreshDashState() {
+  if (!dashKey() || !CURRENT) return;
+  callApi('dashTotals', { monthId: CURRENT.monthId }).then(function (t) {
+    return dashCall({ action: 'getCard' }).then(function (j) { return { t: t, card: j.card || {} }; });
+  }).then(function (r) {
+    var btn = document.getElementById('dashBtn');
+    var msg = document.getElementById('dashMsg');
+    var yms = Object.keys(r.t.byYm);
+    if (!yms.length) return;
+    var allIn = yms.every(function (ym) {
+      var e = r.card[ym] && r.card[ym].rakuten;
+      var want = r.t.byYm[ym];
+      return e && e.kan && (e.kan.early + e.kan.late) === want.kan && e.kino && (e.kino.early + e.kino.late) === want.kino;
+    });
+    if (allIn) {
+      btn.textContent = 'ダッシュボード取込済み（更新もできます）';
+      msg.innerHTML = '<span style="color:#15803d">ダッシュボード取込済み</span>';
+    }
+  }).catch(function () {});
+}
+
 document.getElementById('fileInput').addEventListener('change', function (ev) {
   var f = ev.target.files[0];
   if (!f) return;
