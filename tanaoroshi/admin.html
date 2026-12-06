@@ -86,6 +86,7 @@
         <button id="finBtn">神辺店を確定する</button>
         <button id="unfinBtn" class="sub" style="display:none">修正する（確定を取り消す）</button>
         <button id="makeCsv">弥生CSVを作る（両店）</button>
+        <button id="dlCsv" class="sub" style="display:none">弥生CSVをダウンロード</button>
       </div>
       <div class="msg" id="finState"></div>
       <div class="msg" id="closeMsg"></div>
@@ -194,6 +195,24 @@ function statLine(name, s) {
 }
 var lastStatusData = null, lastVendorData = null;
 function closeStoreName_() { return document.getElementById('closeStoreSel').value === 'kinoshou' ? '木之庄店' : '神辺店'; }
+function finLine_(name, fin) {
+  if (fin && fin.finalized) return '<div><b>' + esc(name) + 'は確定済みです</b>（金額（税抜）' + (fin.finalAmount || 0).toLocaleString('ja-JP') + '円）</div>';
+  return '<div>' + esc(name) + 'はまだ確定していません</div>';
+}
+function saveB64_(name, b64) {
+  var bin = atob(b64), arr = new Uint8Array(bin.length);
+  for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+  var url = URL.createObjectURL(new Blob([arr], { type: 'text/csv' }));
+  var a = document.createElement('a');
+  a.href = url; a.download = name;
+  document.body.appendChild(a); a.click();
+  setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 500);
+}
+function downloadCsvNow() {
+  api({ action: 'downloadCsv', ym: ymCode() })
+    .then(function (r) { saveB64_(r.name, r.b64); })
+    .catch(function (e) { alert(e.message); });
+}
 function renderClose() {
   var sel = document.getElementById('closeStoreSel').value, name = closeStoreName_();
   if (lastStatusData) document.getElementById('statusBox').innerHTML = statLine(name, lastStatusData[sel]);
@@ -204,10 +223,14 @@ function renderClose() {
   if (fin && fin.finalized) {
     finBtn.style.display = 'none';
     unfinBtn.style.display = '';
-    finState.innerHTML = '<b>' + esc(name) + 'は確定済みです</b>（金額（税抜）' + (fin.finalAmount || 0).toLocaleString('ja-JP') + '円）';
   } else {
     finBtn.style.display = '';
     unfinBtn.style.display = 'none';
+  }
+  if (lastStatusData) {
+    finState.innerHTML = finLine_('神辺店', lastStatusData.kannabe) + finLine_('木之庄店', lastStatusData.kinoshou);
+    document.getElementById('dlCsv').style.display = lastStatusData.csvReady ? '' : 'none';
+  } else {
     finState.textContent = '';
   }
 }
@@ -304,7 +327,10 @@ function closeAction(action, store, label) {
   if (store) body.store = store;
   api(body).then(function (r) {
     if (action === 'finalizeMonth') msg.textContent = label + '完了。金額（税抜）' + r.amount.toLocaleString('ja-JP') + '円';
-    else msg.innerHTML = label + '完了。<a href="' + esc(r.csvUrl) + '" target="_blank">CSVを開く</a>';
+    else {
+      msg.innerHTML = label + '完了。<a href="' + esc(r.csvUrl) + '" target="_blank">CSVを開く</a>　<button class="sub" id="dlCsvNow">CSVをダウンロード</button>';
+      document.getElementById('dlCsvNow').onclick = downloadCsvNow;
+    }
     loadStatus();
   }).catch(function (e) { msg.innerHTML = '<span class="err">' + esc(e.message) + '</span>'; });
 }
@@ -313,6 +339,7 @@ document.getElementById('finBtn').onclick = function () {
   closeAction('finalizeMonth', sel, closeStoreName_() + 'の確定');
 };
 document.getElementById('makeCsv').onclick = function () { closeAction('makeCsv', null, '弥生CSVの作成'); };
+document.getElementById('dlCsv').onclick = downloadCsvNow;
 document.getElementById('unfinBtn').onclick = function () {
   var sel = document.getElementById('closeStoreSel').value, name = closeStoreName_();
   if (!confirm(name + 'の確定を取り消しますか？\n取り消すと、明細を直せるようになります。直したあとは、もう一度「確定する」を押してください。')) return;
