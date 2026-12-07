@@ -44,6 +44,25 @@
   td.item { text-align: left; }
   td.val { text-align: right; white-space: nowrap; }
   tr.sum td { font-weight: 700; background: #f7f3ec; }
+  .breaklink { text-align: right; margin-top: 10px; }
+  .breaklink a { font-size: 13px; color: #7d99ad; text-decoration: underline; cursor: pointer; }
+  .dayrow { display: flex; justify-content: space-between; align-items: center; width: 100%; background: #fff; border: 1px solid #e3e9ec; border-radius: 10px; padding: 12px 14px; margin: 0 0 10px; font-size: 15px; color: #2b2b2b; text-align: left; }
+  .dayrow .sub2 { display: block; font-size: 12px; color: #889; margin-top: 2px; }
+  .dayrow .arr { color: #b6c7d1; font-size: 18px; }
+  .chip { font-size: 12px; font-weight: 700; border-radius: 999px; padding: 3px 10px; white-space: nowrap; }
+  .chip-wait { background: #eef3f6; color: #5d7d92; }
+  .chip-ok { background: #e3f1e4; color: #2e7d32; }
+  .chip-ng { background: #fdecea; color: #b3261e; }
+  .backlink { display: inline-block; font-size: 14px; color: #2f5d7d; text-decoration: underline; cursor: pointer; margin-bottom: 10px; }
+  .choices { display: flex; gap: 10px; }
+  .choice { flex: 1; background: #eef3f6; color: #2f5d7d; border: 2px solid transparent; font-size: 16px; margin-top: 0; }
+  .choice.sel { background: #fff; border-color: #2f5d7d; color: #2f5d7d; font-weight: 700; }
+  .mins { display: none; gap: 10px; margin-top: 10px; }
+  .mins button { flex: 1; background: #eef3f6; color: #2f5d7d; border: 2px solid transparent; font-size: 16px; margin-top: 0; }
+  .mins button.sel { background: #fff; border-color: #2f5d7d; font-weight: 700; }
+  .rule { background: #f2f6f8; border-radius: 10px; padding: 13px 15px; font-size: 13px; line-height: 1.9; color: #445; margin-top: 16px; white-space: pre-line; }
+  .bigline { font-size: 17px; font-weight: 700; }
+  .done-note { font-size: 13px; color: #2e7d32; margin-top: 10px; text-align: center; }
 </style>
 </head>
 <body>
@@ -98,6 +117,38 @@
         <thead><tr><th style="text-align:left">日付</th><th>出勤</th><th>退勤</th><th>休憩</th><th>実働</th></tr></thead>
         <tbody id="rowsBody"></tbody>
       </table>
+      <div class="breaklink"><a id="breakLink">休憩が取れなかった・短かった日はこちら ›</a></div>
+    </div>
+    </div>
+    <div id="paneBreak" style="display:none">
+    <div class="card">
+      <a class="backlink" id="breakBack">◀ タイムカードにもどる</a>
+      <div class="bigline">休憩の申請</div>
+      <div class="msg" style="margin-top:6px">休憩が引かれた日だけ表示しています。申請する日を選んでください。</div>
+      <div id="breakDays" style="margin-top:14px"></div>
+    </div>
+    </div>
+    <div id="paneClaim" style="display:none">
+    <div class="card">
+      <a class="backlink" id="claimBack">◀ 日の選択にもどる</a>
+      <div class="bigline">休憩の申請</div>
+      <div class="msg" id="claimHead" style="margin-top:6px"></div>
+      <div style="font-size:15px; font-weight:700; margin-top:16px;">その日の休憩は、どうでしたか？</div>
+      <div class="choices" style="margin-top:10px">
+        <button class="choice" id="chNone" type="button">取れなかった</button>
+        <button class="choice" id="chSome" type="button">少しだけ取れた</button>
+      </div>
+      <div class="mins" id="minRow"></div>
+      <div class="rule">その日の忙しさの度合い（人時売上高）で判定します。
+人時売上高が2,200円以下の日は申請できません。
+申請したから必ず承認されるものではありません。
+判定は翌日に行われます。
+休憩はきちんと取るためのものです。本当に取れなかった日だけ申請してください。
+判定は翌日に行われ、結果はLINEで届きます。
+申請が多い場合は、月末の締めのときに確認が入ることがあります。</div>
+      <button id="claimSend" type="button">申請する</button>
+      <div class="done-note" id="claimDone" style="display:none">申請しました。結果は明日、LINEで届きます。</div>
+      <div class="msg err" id="claimErr"></div>
     </div>
     </div>
     <div id="panePay" style="display:none">
@@ -143,8 +194,113 @@ function showLogin(msg, isErr) {
 function switchTab(which) {
   document.getElementById('paneTime').style.display = which === 'time' ? 'block' : 'none';
   document.getElementById('panePay').style.display = which === 'pay' ? 'block' : 'none';
+  document.getElementById('paneBreak').style.display = 'none';
+  document.getElementById('paneClaim').style.display = 'none';
   document.getElementById('tabTimeBtn').className = 'ptab' + (which === 'time' ? ' sel' : '');
   document.getElementById('tabPayBtn').className = 'ptab' + (which === 'pay' ? ' sel' : '');
+}
+function storeShort(label) {
+  if (String(label).indexOf('神辺') >= 0) return '神辺店';
+  if (String(label).indexOf('木之庄') >= 0) return '木之庄店';
+  return String(label || '');
+}
+var breakDaysCache = [];
+var claimTarget = null;
+var claimTook = null;
+function claimChip(c) {
+  if (!c) return '';
+  if (c.status === '判定待ち') return '<span class="chip chip-wait">判定待ち</span>';
+  if (c.status === '第一承認') return '<span class="chip chip-ok">通りました</span>';
+  if (c.status === '最終承認') return '<span class="chip chip-ok">確定済み</span>';
+  if (c.status === '不受理') return '<span class="chip chip-ng">お受けできませんでした</span>';
+  if (c.status === '取消') return '<span class="chip chip-ng">取り消し</span>';
+  return '<span class="chip chip-wait">' + c.status + '</span>';
+}
+function openBreak() {
+  var session = localStorage.getItem(LS_KEY);
+  if (!session) return;
+  document.getElementById('paneTime').style.display = 'none';
+  document.getElementById('panePay').style.display = 'none';
+  document.getElementById('paneClaim').style.display = 'none';
+  document.getElementById('paneBreak').style.display = 'block';
+  document.getElementById('breakDays').innerHTML = '<div class="msg">読み込み中…</div>';
+  api({ action: 'myBreakDays', session: session, ym: curYm }).then(function (res) {
+    if (!res.ok) {
+      if (res.needLogin) { localStorage.removeItem(LS_KEY); showLogin(res.error, true); return; }
+      document.getElementById('breakDays').innerHTML = '<div class="msg err">' + (res.error || '読めませんでした') + '</div>';
+      return;
+    }
+    breakDaysCache = res.days || [];
+    if (res.locked) {
+      document.getElementById('breakDays').innerHTML = '<div class="msg">この月は締め済みのため、申請できません。</div>';
+      return;
+    }
+    if (!breakDaysCache.length) {
+      document.getElementById('breakDays').innerHTML = '<div class="msg">この月には、休憩が引かれた勤務がありません。</div>';
+      return;
+    }
+    var html = '';
+    breakDaysCache.forEach(function (d, ix) {
+      var dt = new Date(d.date + 'T00:00:00');
+      var wd = '日月火水木金土'[dt.getDay()];
+      var label = (Number(d.date.slice(5, 7))) + '月' + (Number(d.date.slice(8))) + '日（' + wd + '）';
+      var sub = storeShort(d.store) + '　' + d.start + '〜' + d.end + '　休憩 ' + d.brk + '分';
+      if (d.claim) {
+        html += '<div class="dayrow"><span>' + label + '<span class="sub2">' + sub + '</span></span>' + claimChip(d.claim) + '</div>';
+      } else {
+        html += '<button class="dayrow" type="button" onclick="openClaim(' + ix + ')"><span>' + label + '<span class="sub2">' + sub + '</span></span><span class="arr">›</span></button>';
+      }
+    });
+    document.getElementById('breakDays').innerHTML = html;
+  }).catch(function () {
+    document.getElementById('breakDays').innerHTML = '<div class="msg err">通信に失敗しました。もう一度開いてください</div>';
+  });
+}
+function openClaim(ix) {
+  claimTarget = breakDaysCache[ix];
+  claimTook = null;
+  if (!claimTarget) return;
+  var dt = new Date(claimTarget.date + 'T00:00:00');
+  var wd = '日月火水木金土'[dt.getDay()];
+  document.getElementById('claimHead').innerHTML = (Number(claimTarget.date.slice(5, 7))) + '月' + (Number(claimTarget.date.slice(8))) + '日（' + wd + '）　' + storeShort(claimTarget.store)
+    + '<br>' + claimTarget.start + '〜' + claimTarget.end + '　記録の休憩 ' + claimTarget.brk + '分';
+  document.getElementById('chNone').className = 'choice';
+  document.getElementById('chSome').className = 'choice';
+  var mr = document.getElementById('minRow');
+  mr.style.display = 'none';
+  mr.innerHTML = '';
+  [15, 30, 45].forEach(function (m) {
+    if (m >= claimTarget.brk) return;
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = m + '分';
+    b.setAttribute('data-min', m);
+    b.addEventListener('click', function () {
+      claimTook = m;
+      var kids = mr.children;
+      for (var i = 0; i < kids.length; i++) kids[i].className = Number(kids[i].getAttribute('data-min')) === m ? 'sel' : '';
+    });
+    mr.appendChild(b);
+  });
+  var send = document.getElementById('claimSend');
+  send.disabled = false;
+  send.textContent = '申請する';
+  document.getElementById('claimDone').style.display = 'none';
+  document.getElementById('claimErr').textContent = '';
+  document.getElementById('paneBreak').style.display = 'none';
+  document.getElementById('paneClaim').style.display = 'block';
+}
+function pickNone() {
+  claimTook = 0;
+  document.getElementById('chNone').className = 'choice sel';
+  document.getElementById('chSome').className = 'choice';
+  document.getElementById('minRow').style.display = 'none';
+}
+function pickSome() {
+  claimTook = null;
+  document.getElementById('chNone').className = 'choice';
+  document.getElementById('chSome').className = 'choice sel';
+  document.getElementById('minRow').style.display = 'flex';
 }
 function loadPayslip(ym) {
   var session = localStorage.getItem(LS_KEY);
@@ -167,6 +323,7 @@ function loadMonth(ym) {
   var session = localStorage.getItem(LS_KEY);
   if (!session) { showLogin(''); return; }
   curYm = ym;
+  switchTab('time');
   document.getElementById('ymLabel').textContent = ym.replace('-', '年') + '月';
   loadPayslip(ym);
   document.getElementById('rowsBody').innerHTML = '<tr><td colspan="5">読み込み中…</td></tr>';
@@ -223,6 +380,36 @@ document.getElementById('sendBtn').addEventListener('click', function () {
     btn.disabled = false;
     msg.textContent = '通信に失敗しました。もう一度試してください';
     msg.className = 'msg err';
+  });
+});
+document.getElementById('breakLink').addEventListener('click', openBreak);
+document.getElementById('breakBack').addEventListener('click', function () { switchTab('time'); });
+document.getElementById('claimBack').addEventListener('click', openBreak);
+document.getElementById('chNone').addEventListener('click', pickNone);
+document.getElementById('chSome').addEventListener('click', pickSome);
+document.getElementById('claimSend').addEventListener('click', function () {
+  var session = localStorage.getItem(LS_KEY);
+  var errEl = document.getElementById('claimErr');
+  if (!claimTarget) return;
+  if (claimTook === null || claimTook === undefined) { errEl.textContent = '「取れなかった」か「少しだけ取れた」を選んでください'; return; }
+  var btn = document.getElementById('claimSend');
+  btn.disabled = true;
+  btn.textContent = '申請しています…';
+  errEl.textContent = '';
+  api({ action: 'myBreakClaim', session: session, date: claimTarget.date, store: claimTarget.store, start: claimTarget.start, tookMin: claimTook }).then(function (res) {
+    if (res.ok) {
+      btn.textContent = '申請しました';
+      document.getElementById('claimDone').style.display = 'block';
+    } else {
+      btn.disabled = false;
+      btn.textContent = '申請する';
+      if (res.needLogin) { localStorage.removeItem(LS_KEY); showLogin(res.error, true); return; }
+      errEl.textContent = res.error || '申請できませんでした';
+    }
+  }).catch(function () {
+    btn.disabled = false;
+    btn.textContent = '申請する';
+    errEl.textContent = '通信に失敗しました。もう一度試してください';
   });
 });
 document.getElementById('prevBtn').addEventListener('click', function () { loadMonth(ymShift(curYm, -1)); });
