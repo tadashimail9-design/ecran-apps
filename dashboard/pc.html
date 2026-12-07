@@ -271,8 +271,10 @@ td.bad{background:var(--badbg);color:var(--bad);font-weight:700}
         if (bsx) h += '<td>' + (Math.round(bsx.total * 10) / 10) + 'h</td><td>' + (bsx.total ? yen(bTot / bsx.total) : '—') + '</td>';
         h += '</tr></table>';
         if (bd.hours && bd.hours.length) {
-          // 棒＝1時間ごとの売上（左軸・円）、折れ線＝1時間ごとの人時売上高（右軸・円/時）
-          var mx = 0; bd.hours.forEach(function(x){ if (x.amt > mx) mx = x.amt; });
+          // 棒＝1時間ごとの売上（左軸・円）。累計ではなく1日平均で出す（社長指示 2026-12-08）
+          // 折れ線＝1時間ごとの人時売上高（右軸・円/時）。比率なので累計でも平均でも同じ値になる
+          var avgDays = bd.days || 1;
+          var mx = 0; bd.hours.forEach(function(x){ var a = x.amt / avgDays; if (a > mx) mx = a; });
           function niceMax(v){ if (!(v > 0)) return 10000; var p = Math.pow(10, Math.floor(Math.log10(v))); var ms = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10]; for (var i = 0; i < ms.length; i++){ if (ms[i] * p >= v) return ms[i] * p; } return 10 * p; }
           var top = niceMax(mx);
           var ht = (bsx && bsx.hourTotals) ? bsx.hourTotals : null;
@@ -290,7 +292,7 @@ td.bad{background:var(--badbg);color:var(--bad);font-weight:700}
           }
           var bw2 = PW / 24;
           bd.hours.forEach(function(x){
-            var bh2 = top ? x.amt / top * PH : 0;
+            var bh2 = top ? (x.amt / avgDays) / top * PH : 0;
             svg2 += '<rect x="' + (L + bw2 * x.h + bw2 * 0.18).toFixed(1) + '" y="' + (B - bh2).toFixed(1) + '" width="' + (bw2 * 0.64).toFixed(1) + '" height="' + bh2.toFixed(1) + '" rx="1" fill="var(--acc)" opacity="0.8"/>';
             svg2 += '<text x="' + (L + bw2 * x.h + bw2 / 2).toFixed(1) + '" y="116" font-size="8" text-anchor="middle" fill="var(--mut)">' + x.h + '</text>';
           });
@@ -301,7 +303,7 @@ td.bad{background:var(--badbg);color:var(--bad);font-weight:700}
             bd.hours.forEach(function(x){ if (perH[x.h] !== undefined) svg2 += '<circle cx="' + (L + bw2 * x.h + bw2 / 2).toFixed(1) + '" cy="' + (B - perH[x.h] / topP * PH).toFixed(1) + '" r="1.8" fill="var(--bad)"/>'; });
           }
           svg2 += '</svg>';
-          h += svg2 + '<div class="memo">1時間ごとの売上（税抜・月の合計、棒・左軸）と人時売上高（折れ線・右軸）。下の数字は時です。人時売上高は、その時間帯の労働時間が0.5時間以上ある時だけ線に載せています。</div>';
+          h += svg2 + '<div class="memo">1時間ごとの売上（税抜・1日平均、棒・左軸）と人時売上高（折れ線・右軸）。下の数字は時です。人時売上高は、その時間帯の労働時間が0.5時間以上ある時だけ線に載せています。</div>';
         }
       }
     }
