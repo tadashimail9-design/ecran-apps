@@ -265,7 +265,7 @@ function attachNetOrderButtons() {
     if (!hit || !hit.url) continue;
     var b = document.createElement('button');
     b.className = 'netdoc';
-    b.textContent = '【証憑】';
+    b.textContent = '納品書を見る';
     (function (url) { b.addEventListener('click', function () { window.open(url, '_blank', 'noopener'); }); })(hit.url);
     cell.appendChild(document.createElement('br'));
     cell.appendChild(b);
