@@ -235,6 +235,7 @@ function loadNetOrders() {
   callApi('netOrders').then(function (res) {
     NETORDERS = res.netOrders || [];
     renderNetOrders();
+    attachNetOrderButtons();
   }).catch(function () { /* ネット注文表示は補助機能なので失敗しても無視する */ });
 }
 function renderNetOrders() {
@@ -246,14 +247,34 @@ function renderNetOrders() {
     return '<tr><td>' + esc(n.date) + '</td><td>' + esc(n.shop) + '</td>' +
       '<td style="text-align:right;">' + yen(n.amount) + '</td><td>' + esc(n.bumon) + '</td>' +
       '<td>' + esc(n.tekiyo) + '</td><td>' + esc(n.regNo || '（未確認）') + '</td>' +
-      '<td>' + esc(n.status) + '</td>' +
+      '<td>' + esc(n.matchState || n.status) + '</td>' +
       '<td>' + (n.url ? '<a href="' + esc(n.url) + '" target="_blank" rel="noopener">開く</a>' : '') + '</td></tr>';
   }).join('');
+}
+function attachNetOrderButtons() {
+  var tb = document.getElementById('linesBody');
+  if (!tb || !CURRENT) return;
+  for (var idx = 0; idx < tb.children.length && idx < LINES.length; idx++) {
+    var cell = tb.children[idx].children[1];
+    if (!cell || cell.querySelector('.netdoc')) continue;
+    var L = LINES[idx], hit = null;
+    for (var k = 0; k < NETORDERS.length; k++) {
+      var n = NETORDERS[k];
+      if (n.matchedLine && n.matchedLine.monthId === CURRENT.monthId && n.matchedLine.rowIndex === L.rowIndex) { hit = n; break; }
+    }
+    if (!hit || !hit.url) continue;
+    var b = document.createElement('button');
+    b.className = 'netdoc';
+    b.textContent = '【証憑】';
+    (function (url) { b.addEventListener('click', function () { window.open(url, '_blank', 'noopener'); }); })(hit.url);
+    cell.appendChild(document.createElement('br'));
+    cell.appendChild(b);
+  }
 }
 function loadReceipts() {
   callApi('receipts').then(function (res) {
     RECEIPTS = res.receipts || [];
-    attachReceiptButtons();
+    attachReceiptButtons(); attachNetOrderButtons();
   }).catch(function () { /* レシート表示は補助機能なので失敗しても無視する */ });
 }
 function openReceipt(r) {
@@ -340,7 +361,7 @@ function renderChips() {
   tb.innerHTML = '';
   LINES.forEach(function (L, idx) { tb.appendChild(rowEl(L, idx)); });
   document.getElementById('linesTable').style.display = 'table';
-  attachReceiptButtons();
+  attachReceiptButtons(); attachNetOrderButtons();
 }
 
 function optionsHtml(list, current) {
