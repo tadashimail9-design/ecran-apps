@@ -114,6 +114,18 @@
 </table>
 </div>
 
+<div id="netOrderBox" style="display:none; margin-top:20px;">
+  <h3 style="font-size:15px; margin:0 0 6px;">ネット注文の証憑（明細待ち）</h3>
+  <div style="font-size:13px; color:#555; margin-bottom:6px;">店舗スキャンから振り分けられた通販の購入証憑です。カード明細が届くまで「明細待ち」で表示します。ここでは明細や仕訳は作りません。</div>
+  <div class="tablewrap">
+  <table id="netOrderTable">
+    <thead>
+      <tr><th>注文日</th><th>ショップ</th><th>金額（税込）</th><th>部門候補</th><th>摘要候補</th><th>登録番号</th><th>状態</th><th>原本</th></tr>
+    </thead>
+    <tbody id="netOrderBody"></tbody>
+  </table>
+  </div>
+</div>
 <script>
 var EXEC_URL = 'https://script.google.com/macros/s/AKfycbzHfQ7iSbmVaUKKEkLViIHfg42QRV_yMMAyMtFJRxbSP-fNh8l_ulsgUDVdfe67EiK1/exec';
 var MASTERS = { kamokuList: [], bumonList: [], taxList: [] };
@@ -217,6 +229,27 @@ function attachReceiptButtons() {
     cell.appendChild(b);
   }
 }
+
+var NETORDERS = [];
+function loadNetOrders() {
+  callApi('netOrders').then(function (res) {
+    NETORDERS = res.netOrders || [];
+    renderNetOrders();
+  }).catch(function () { /* ネット注文表示は補助機能なので失敗しても無視する */ });
+}
+function renderNetOrders() {
+  var box = document.getElementById('netOrderBox');
+  var body = document.getElementById('netOrderBody');
+  if (!NETORDERS.length) { box.style.display = 'none'; return; }
+  box.style.display = '';
+  body.innerHTML = NETORDERS.map(function (n) {
+    return '<tr><td>' + esc(n.date) + '</td><td>' + esc(n.shop) + '</td>' +
+      '<td style="text-align:right;">' + yen(n.amount) + '</td><td>' + esc(n.bumon) + '</td>' +
+      '<td>' + esc(n.tekiyo) + '</td><td>' + esc(n.regNo || '（未確認）') + '</td>' +
+      '<td>' + esc(n.status) + '</td>' +
+      '<td>' + (n.url ? '<a href="' + esc(n.url) + '" target="_blank" rel="noopener">開く</a>' : '') + '</td></tr>';
+  }).join('');
+}
 function loadReceipts() {
   callApi('receipts').then(function (res) {
     RECEIPTS = res.receipts || [];
@@ -256,7 +289,7 @@ function loadAll(selectId) {
       CURRENT = res.month;
       LINES = res.lines;
       render();
-      loadReceipts();
+      loadReceipts(); loadNetOrders();
     }
     setMsg('');
   }).catch(function (e) { setMsg(e.message, 'err'); });
@@ -270,7 +303,7 @@ function loadLines() {
     CURRENT = res.month;
     LINES = res.lines;
     render();
-    loadReceipts();
+    loadReceipts(); loadNetOrders();
     refreshDashState();
     setMsg('');
   }).catch(function (e) { setMsg(e.message, 'err'); });
