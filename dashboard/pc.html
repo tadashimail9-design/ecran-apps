@@ -80,6 +80,8 @@ td.bad{background:var(--badbg);color:var(--bad);font-weight:700}
     <a id="docNebiki" href="https://drive.google.com/drive/folders/1oTcUWaQZWdBKpl6iOx3zpbDMFPkFZL7P" target="_blank" rel="noopener">値引き推移</a>
     <a id="docFuriKan" href="https://drive.google.com/drive/folders/1FJrt_jc7VPpTf-9IFGAb7ko71s17Omhv" target="_blank" rel="noopener">ふりかえり（神辺）</a>
     <a id="docFuriKino" href="https://drive.google.com/drive/folders/1FJrt_jc7VPpTf-9IFGAb7ko71s17Omhv" target="_blank" rel="noopener">ふりかえり（木之庄）</a>
+    <a id="docEcoKan" href="https://drive.google.com/drive/folders/1K9nk2yeA-wXOLq7G5g5lgmmjbmhewljJ" target="_blank" rel="noopener">エコ活（神辺）</a>
+    <a id="docEcoKino" href="https://drive.google.com/drive/folders/1K9nk2yeA-wXOLq7G5g5lgmmjbmhewljJ" target="_blank" rel="noopener">エコ活（木之庄）</a>
   </div>
   <div id="weeklyWrap" style="display:none">
   <div class="controls">
@@ -567,7 +569,7 @@ td.bad{background:var(--badbg);color:var(--bad);font-weight:700}
     return h + '</div>';
   }
   function loadDocLinks() {
-    var ids = { cashless: 'docCashless', nebiki: 'docNebiki', furikaeriKan: 'docFuriKan', furikaeriKino: 'docFuriKino' };
+    var ids = { cashless: 'docCashless', nebiki: 'docNebiki', furikaeriKan: 'docFuriKan', furikaeriKino: 'docFuriKino', ecoKan: 'docEcoKan', ecoKino: 'docEcoKino' };
     var all = Object.keys(ids).map(function(k){ return ids[k]; });
     for (var n = 1; n <= 5; n++) { all.push('wk' + n + 'Kan'); all.push('wk' + n + 'Kino'); }
     all.forEach(function(id){ var a = document.getElementById(id); if (a) a.classList.add('off'); });

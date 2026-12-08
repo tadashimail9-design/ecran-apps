@@ -238,6 +238,12 @@ button.reload{float:right;font-size:12px;padding:5px 12px;border-radius:8px;bord
             return '<a href="' + w.url + '" target="_blank" rel="noopener">週報PDF ' + w.store.replace('店', '') + '</a>';
           }).join('');
         }
+        var ep = d.ecoPdfs || [];
+        if (ep.length) {
+          grid.insertAdjacentHTML('beforeend', ep.map(function(g){
+            return '<a href="' + g.url + '" target="_blank" rel="noopener">エコ活PDF ' + g.store.replace('店', '') + '（' + parseInt(g.ym.slice(5), 10) + '月）</a>';
+          }).join(''));
+        }
         document.getElementById('main').style.display = 'block';
         document.getElementById('msg').style.display = 'none';
         loadHourly();
