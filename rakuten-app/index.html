@@ -238,6 +238,16 @@ function loadNetOrders() {
     attachNetOrderButtons();
   }).catch(function () { /* ネット注文表示は補助機能なので失敗しても無視する */ });
 }
+function netOrderStateLabel(n) {
+  if (n.matchState === '保留') {
+    var s = '確認が必要';
+    if (n.candidates && n.candidates.length) {
+      s += '（候補: ' + n.candidates.map(function (c) { return c.monthId + ' No.' + c.no; }).join(' / ') + '）';
+    }
+    return s;
+  }
+  return n.matchState || n.status;
+}
 function renderNetOrders() {
   var box = document.getElementById('netOrderBox');
   var body = document.getElementById('netOrderBody');
@@ -247,7 +257,7 @@ function renderNetOrders() {
     return '<tr><td>' + esc(n.date) + '</td><td>' + esc(n.shop) + '</td>' +
       '<td style="text-align:right;">' + yen(n.amount) + '</td><td>' + esc(n.bumon) + '</td>' +
       '<td>' + esc(n.tekiyo) + '</td><td>' + esc(n.regNo || '（未確認）') + '</td>' +
-      '<td>' + esc(n.matchState || n.status) + '</td>' +
+      '<td>' + esc(netOrderStateLabel(n)) + '</td>' +
       '<td>' + (n.url ? '<a href="' + esc(n.url) + '" target="_blank" rel="noopener">開く</a>' : '') + '</td></tr>';
   }).join('');
 }
