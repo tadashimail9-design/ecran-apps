@@ -63,6 +63,15 @@
   .rule { background: #f2f6f8; border-radius: 10px; padding: 13px 15px; font-size: 13px; line-height: 1.9; color: #445; margin-top: 16px; white-space: pre-line; }
   .bigline { font-size: 17px; font-weight: 700; }
   .done-note { font-size: 13px; color: #2e7d32; margin-top: 10px; text-align: center; }
+  .pay-print-head { display: none; }
+  #payPrintBtn { margin: 0 0 10px; padding: 8px 18px; font-size: 14px; border: 1px solid #b9c6cc; background: #fff; border-radius: 8px; color: #2b2b2b; }
+  @media print {
+    body * { visibility: hidden; }
+    #panePay, #panePay * { visibility: visible; }
+    #panePay { position: absolute; left: 0; top: 0; width: 100%; }
+    #payPrintBtn { display: none; }
+    .pay-print-head { display: block; font-size: 16px; font-weight: 700; margin-bottom: 10px; }
+  }
 </style>
 </head>
 <body>
@@ -153,6 +162,8 @@
     </div>
     <div id="panePay" style="display:none">
     <div class="card">
+      <div class="pay-print-head" id="payPrintHead"></div>
+      <button id="payPrintBtn" type="button">印刷する</button>
       <table>
         <tbody id="payBody"></tbody>
       </table>
@@ -308,7 +319,9 @@ function loadPayslip(ym) {
   document.getElementById('payBody').innerHTML = '<tr><td>読み込み中…</td></tr>';
   api({ action: 'myPayslip', session: session, ym: ym }).then(function (res) {
     if (!res.ok) { document.getElementById('payBody').innerHTML = '<tr><td>' + (res.error || '読めませんでした') + '</td></tr>'; return; }
-    if (!res.items) { document.getElementById('payBody').innerHTML = '<tr><td>この月の給与明細はまだ登録されていません</td></tr>'; return; }
+    if (!res.items) { document.getElementById('payBody').innerHTML = '<tr><td>この月の給与明細はまだ登録されていません</td></tr>'; document.getElementById('payPrintBtn').style.display = 'none'; return; }
+    document.getElementById('payPrintBtn').style.display = '';
+    document.getElementById('payPrintHead').textContent = '給与明細 ' + ym.replace('-', '年') + '月分 ' + (document.getElementById('staffName').textContent || '');
     var html = '';
     res.items.forEach(function (it) {
       var sum = /合計|差引|総支給|支給額/.test(it.name) ? ' class="sum"' : '';
@@ -415,6 +428,7 @@ document.getElementById('claimSend').addEventListener('click', function () {
 document.getElementById('prevBtn').addEventListener('click', function () { loadMonth(ymShift(curYm, -1)); });
 document.getElementById('tabTimeBtn').addEventListener('click', function () { switchTab('time'); });
 document.getElementById('tabPayBtn').addEventListener('click', function () { switchTab('pay'); });
+document.getElementById('payPrintBtn').addEventListener('click', function () { window.print(); });
 document.getElementById('nextBtn').addEventListener('click', function () { loadMonth(ymShift(curYm, 1)); });
 document.getElementById('logoutBtn').addEventListener('click', function () {
   localStorage.removeItem(LS_KEY);
