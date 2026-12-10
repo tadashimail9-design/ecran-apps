@@ -357,7 +357,7 @@ function esc_(s) { return String(s == null ? '' : s).replace(/</g, '&lt;'); }
 function buildSlipPrint(ym, items) {
   var payDate = '', att = [], pay = [], ded = [], notes = [];
   var payTotal = null, dedTotal = null, net = null, phase = 0;
-  var ATT = ['出勤日数', '所定日数', '労働時間', '実働時間', '残業時間', '普通残業時間', '深夜時間', '深夜労働時間', '休日労働時間', '有給日数', '有給休暇', '欠勤日数', '遅刻早退'];
+  var ATT = ['出勤日数', '所定日数', '労働時間', '実働時間', '残業時間', '普通残業時間', '深夜時間', '深夜労働時間', '休日労働時間', '有給', '有給日数', '有給休暇', '欠勤', '欠勤日数', '遅刻早退'];
   items.forEach(function (it) {
     var n = String(it.name || '');
     if (n === '支給日') { payDate = String(it.value || ''); return; }
