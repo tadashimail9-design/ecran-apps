@@ -43,14 +43,60 @@ var GAS_URL='https://script.google.com/macros/s/AKfycbzHCqEvjUTLM5c8BwpjIDKb1D7x
 var $=function(id){return document.getElementById(id);};
 var ACCTS=['福利厚生費','研修教育費','広告宣伝費','会議費','消耗品費','交際費','修繕費','旅費交通費','通信費','新聞図書費','外注費','諸会費','車両費','雑費','仕入高','預け金','租税公課','水道代'];
 var PURPOSES=['AIにおまかせ','福利厚生費','仕入高','消耗品費','研修教育費','会議費','交際費','修繕費','旅費交通費','新聞図書費','諸会費','車両費','雑費','租税公課','水道代'];
-function api(body){return fetch(GAS_URL,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify(body)}).then(function(r){return r.json();}).then(function(j){if(!j.ok)throw new Error(j.error||'エラー');return j.result;});}
+// ===== ボタン状態表示（共通）: 押したボタンが「処理中…」→緑「✓ できました」になる =====
+var LAST_BTN = null, LAST_BTN_AT = 0, BTN_STATE = new WeakMap();
+document.addEventListener('click', function (ev) {
+  var b = ev.target.closest ? ev.target.closest('button') : null;
+  if (b) { LAST_BTN = b; LAST_BTN_AT = Date.now(); }
+}, true);
+var _btnConfirm = window.confirm;
+window.confirm = function (m) { var r = _btnConfirm(m); if (r) LAST_BTN_AT = Date.now(); return r; };
+function btnBusyStart() {
+  var b = (LAST_BTN && Date.now() - LAST_BTN_AT < 1500) ? LAST_BTN : null;
+  if (!b || !document.contains(b)) return null;
+  var st = BTN_STATE.get(b);
+  if (st) { st.count++; if (st.timer) { clearTimeout(st.timer); st.timer = null; } b.textContent = '処理中…'; }
+  else {
+    if (b.disabled) return null; // 自前で表示を変えているボタンは触らない
+    st = { count: 1, orig: b.textContent, bg: b.style.background, col: b.style.color, failed: false, timer: null };
+    BTN_STATE.set(b, st);
+    b.disabled = true; b.textContent = '処理中…';
+  }
+  return function (ok) {
+    if (!ok) st.failed = true;
+    if (--st.count > 0) return;
+    LAST_BTN_AT = Date.now(); // 続けて呼ばれる通信でも同じボタンに表示を続ける
+    var restore = function () {
+      BTN_STATE.delete(b); b.style.background = st.bg; b.style.color = st.col;
+      if (b.textContent === '✓ できました' || b.textContent === '処理中…') { b.textContent = st.orig; b.disabled = false; }
+    };
+    if (st.failed) restore();
+    else { b.textContent = '✓ できました'; b.style.background = '#2e7d32'; b.style.color = '#fff'; st.timer = setTimeout(restore, 1800); }
+  };
+}
+function withBtnState(p) {
+  var done = btnBusyStart();
+  if (!done) return p;
+  return p.then(function (v) { done(!(v && v.ok === false)); return v; }, function (e) { done(false); throw e; });
+}
+function btnFetch() {
+  var done = btnBusyStart();
+  var p = fetch.apply(null, arguments);
+  if (!done) return p;
+  return p.then(function (r) {
+    try { r.clone().json().then(function (j) { done(!(j && j.ok === false)); }, function () { done(r.ok !== false); }); }
+    catch (e) { done(r.ok !== false); }
+    return r;
+  }, function (e) { done(false); throw e; });
+}
+function api(body){return withBtnState(fetch(GAS_URL,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify(body)}).then(function(r){return r.json();}).then(function(j){if(!j.ok)throw new Error(j.error||'エラー');return j.result;}));}
 var DASH_API='https://script.google.com/macros/s/AKfycbwJYdFb3fwXzUbq4TAbcIyW5RnTTdo2mPnR3eQbRyVCkFBKfwfJVfay8K3sW_x9Keo/exec';
 function dashKey_(){try{return localStorage.getItem('ecranDashKey')||'';}catch(e){return '';}}
 function dashCall_(payload){
   var k=dashKey_();
   if(!k)return Promise.reject(new Error('このブラウザにダッシュボードのキーが保存されていません。先に経営ダッシュボードを開いてから押してください'));
   payload.token=k;
-  return fetch(DASH_API,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify(payload)}).then(function(r){return r.json();}).then(function(j){if(!j.ok)throw new Error(j.error||'ダッシュボード連携でエラー');return j;});
+  return withBtnState(fetch(DASH_API,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify(payload)}).then(function(r){return r.json();}).then(function(j){if(!j.ok)throw new Error(j.error||'ダッシュボード連携でエラー');return j;}));
 }
 function refreshDash_(ym){
   if(!dashKey_()||!ym)return;
@@ -152,15 +198,17 @@ function registerOne(it){
     else setState(it,'fail',(r&&r.message)||'不明な応答');
   }).catch(function(e){setState(it,'fail',e.message||String(e));});
 }
+var bulkRunning=false;
 function updateBulk(){
   var n=items.filter(function(x){return x.state==='wait'||x.state==='fail';}).length;
-  $('registerAll').disabled=!n;
-  $('registerAll').textContent=n?('溜まった写真を全部登録する（'+n+'枚）'):'溜まった写真を全部登録する';
+  $('registerAll').disabled=bulkRunning||!n;
+  if(!bulkRunning)$('registerAll').textContent=n?('溜まった写真を全部登録する（'+n+'枚）'):'溜まった写真を全部登録する';
 }
 $('registerAll').addEventListener('click',function(){
   var targets=items.filter(function(x){return x.state==='wait'||x.state==='fail';});
   if(!targets.length)return;
-  $('registerAll').disabled=true;
+  bulkRunning=true;
+  $('registerAll').disabled=true;$('registerAll').textContent='登録しています…';
   var chain=Promise.resolve();var done=0;
   targets.forEach(function(it){
     chain=chain.then(function(){return registerOne(it).then(function(){done++;$('progress').style.width=(done/targets.length*100)+'%';$('bulkMsg').textContent='登録 '+done+'/'+targets.length+'枚';});});
@@ -168,6 +216,7 @@ $('registerAll').addEventListener('click',function(){
   chain.then(function(){
     var ok=targets.filter(function(x){return x.state==='done'||x.state==='dup';}).length;
     $('bulkMsg').textContent='登録が終わりました：'+ok+'/'+targets.length+'枚を受け付けました。AIが順次読み取ります。';
+    bulkRunning=false;
     updateBulk();
   });
 });
@@ -246,8 +295,8 @@ $('extraCsv').addEventListener('click',function(){
   $('extraCsv').disabled=true;$('extraResult').textContent='追加CSVを作成しています…';
   api({action:'exportAdditionalCsv',month:month}).then(function(r){
     $('extraResult').textContent=r.none?r.message:(month+'分の追加CSVを作成しました：'+r.count+'件・'+Number(r.total).toLocaleString()+'円\n'+r.url+'\n事務AI自動化LINEにも通知しました。弥生へ取り込んだら、LINEの「弥生への取込完了」を押してください。');
-  }).catch(function(e){$('extraResult').textContent='作成失敗：'+e.message;});
-  $('extraCsv').disabled=false;
+    $('extraCsv').disabled=false;
+  }).catch(function(e){$('extraResult').textContent='作成失敗：'+e.message;$('extraCsv').disabled=false;});
 });
 $('loadReviews').addEventListener('click',function(){
   $('reviews').textContent='読み込み中…';

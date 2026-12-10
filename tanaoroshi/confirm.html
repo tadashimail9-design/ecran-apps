@@ -86,10 +86,56 @@ function shiftMonth(d) { var y = Math.floor(ym / 100), m = ym % 100 + d; if (m <
 document.getElementById('prevM').onclick = function () { shiftMonth(-1); };
 document.getElementById('nextM').onclick = function () { shiftMonth(1); };
 
+// ===== ボタン状態表示（共通）: 押したボタンが「処理中…」→緑「✓ できました」になる =====
+var LAST_BTN = null, LAST_BTN_AT = 0, BTN_STATE = new WeakMap();
+document.addEventListener('click', function (ev) {
+  var b = ev.target.closest ? ev.target.closest('button') : null;
+  if (b) { LAST_BTN = b; LAST_BTN_AT = Date.now(); }
+}, true);
+var _btnConfirm = window.confirm;
+window.confirm = function (m) { var r = _btnConfirm(m); if (r) LAST_BTN_AT = Date.now(); return r; };
+function btnBusyStart() {
+  var b = (LAST_BTN && Date.now() - LAST_BTN_AT < 1500) ? LAST_BTN : null;
+  if (!b || !document.contains(b)) return null;
+  var st = BTN_STATE.get(b);
+  if (st) { st.count++; if (st.timer) { clearTimeout(st.timer); st.timer = null; } b.textContent = '処理中…'; }
+  else {
+    if (b.disabled) return null; // 自前で表示を変えているボタンは触らない
+    st = { count: 1, orig: b.textContent, bg: b.style.background, col: b.style.color, failed: false, timer: null };
+    BTN_STATE.set(b, st);
+    b.disabled = true; b.textContent = '処理中…';
+  }
+  return function (ok) {
+    if (!ok) st.failed = true;
+    if (--st.count > 0) return;
+    LAST_BTN_AT = Date.now(); // 続けて呼ばれる通信でも同じボタンに表示を続ける
+    var restore = function () {
+      BTN_STATE.delete(b); b.style.background = st.bg; b.style.color = st.col;
+      if (b.textContent === '✓ できました' || b.textContent === '処理中…') { b.textContent = st.orig; b.disabled = false; }
+    };
+    if (st.failed) restore();
+    else { b.textContent = '✓ できました'; b.style.background = '#2e7d32'; b.style.color = '#fff'; st.timer = setTimeout(restore, 1800); }
+  };
+}
+function withBtnState(p) {
+  var done = btnBusyStart();
+  if (!done) return p;
+  return p.then(function (v) { done(!(v && v.ok === false)); return v; }, function (e) { done(false); throw e; });
+}
+function btnFetch() {
+  var done = btnBusyStart();
+  var p = fetch.apply(null, arguments);
+  if (!done) return p;
+  return p.then(function (r) {
+    try { r.clone().json().then(function (j) { done(!(j && j.ok === false)); }, function () { done(r.ok !== false); }); }
+    catch (e) { done(r.ok !== false); }
+    return r;
+  }, function (e) { done(false); throw e; });
+}
 function api(body) {
-  return fetch(EXEC_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(body) })
+  return withBtnState(fetch(EXEC_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(body) })
     .then(function (r) { return r.json(); })
-    .then(function (j) { if (!j.ok) throw new Error(j.error || 'エラー'); return j; });
+    .then(function (j) { if (!j.ok) throw new Error(j.error || 'エラー'); return j; }));
 }
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 

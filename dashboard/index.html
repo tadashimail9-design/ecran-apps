@@ -110,6 +110,52 @@ button.reload{float:right;font-size:12px;padding:5px 12px;border-radius:8px;bord
   </div>
 </div>
 <script>
+// ===== ボタン状態表示（共通）: 押したボタンが「処理中…」→緑「✓ できました」になる =====
+var LAST_BTN = null, LAST_BTN_AT = 0, BTN_STATE = new WeakMap();
+document.addEventListener('click', function (ev) {
+  var b = ev.target.closest ? ev.target.closest('button') : null;
+  if (b) { LAST_BTN = b; LAST_BTN_AT = Date.now(); }
+}, true);
+var _btnConfirm = window.confirm;
+window.confirm = function (m) { var r = _btnConfirm(m); if (r) LAST_BTN_AT = Date.now(); return r; };
+function btnBusyStart() {
+  var b = (LAST_BTN && Date.now() - LAST_BTN_AT < 1500) ? LAST_BTN : null;
+  if (!b || !document.contains(b)) return null;
+  var st = BTN_STATE.get(b);
+  if (st) { st.count++; if (st.timer) { clearTimeout(st.timer); st.timer = null; } b.textContent = '処理中…'; }
+  else {
+    if (b.disabled) return null; // 自前で表示を変えているボタンは触らない
+    st = { count: 1, orig: b.textContent, bg: b.style.background, col: b.style.color, failed: false, timer: null };
+    BTN_STATE.set(b, st);
+    b.disabled = true; b.textContent = '処理中…';
+  }
+  return function (ok) {
+    if (!ok) st.failed = true;
+    if (--st.count > 0) return;
+    LAST_BTN_AT = Date.now(); // 続けて呼ばれる通信でも同じボタンに表示を続ける
+    var restore = function () {
+      BTN_STATE.delete(b); b.style.background = st.bg; b.style.color = st.col;
+      if (b.textContent === '✓ できました' || b.textContent === '処理中…') { b.textContent = st.orig; b.disabled = false; }
+    };
+    if (st.failed) restore();
+    else { b.textContent = '✓ できました'; b.style.background = '#2e7d32'; b.style.color = '#fff'; st.timer = setTimeout(restore, 1800); }
+  };
+}
+function withBtnState(p) {
+  var done = btnBusyStart();
+  if (!done) return p;
+  return p.then(function (v) { done(!(v && v.ok === false)); return v; }, function (e) { done(false); throw e; });
+}
+function btnFetch() {
+  var done = btnBusyStart();
+  var p = fetch.apply(null, arguments);
+  if (!done) return p;
+  return p.then(function (r) {
+    try { r.clone().json().then(function (j) { done(!(j && j.ok === false)); }, function () { done(r.ok !== false); }); }
+    catch (e) { done(r.ok !== false); }
+    return r;
+  }, function (e) { done(false); throw e; });
+}
 (function(){
   var API = "https://script.google.com/macros/s/AKfycbwJYdFb3fwXzUbq4TAbcIyW5RnTTdo2mPnR3eQbRyVCkFBKfwfJVfay8K3sW_x9Keo/exec";
   var qs = new URLSearchParams(location.search);
@@ -166,7 +212,7 @@ button.reload{float:right;font-size:12px;padding:5px 12px;border-radius:8px;bord
   function load(){
     if (!key) { document.getElementById('sub').textContent = ''; document.getElementById('keybox').style.display = 'block'; return; }
     document.getElementById('sub').textContent = '読み込み中…';
-    fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ token: key, action: 'init' }) })
+    btnFetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ token: key, action: 'init' }) })
       .then(function(r){ return r.json(); })
       .then(function(d){
         if (!d.ok) { showMsg(d.error || '読み込めませんでした'); return; }
@@ -258,7 +304,7 @@ button.reload{float:right;font-size:12px;padding:5px 12px;border-radius:8px;bord
     var now = new Date();
     var prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
     var ym = prev.getFullYear() + '-' + ('0' + (prev.getMonth() + 1)).slice(-2);
-    fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ token: key, action: 'monthly', ym: ym }) })
+    btnFetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ token: key, action: 'monthly', ym: ym }) })
       .then(function(r){ return r.json(); })
       .then(function(d){
         if (!d.ok || !d.monthly) return;
@@ -281,7 +327,7 @@ button.reload{float:right;font-size:12px;padding:5px 12px;border-radius:8px;bord
   }
   function loadHourly(){
     if (!key) return;
-    fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ token: key, action: 'hourly' }) })
+    btnFetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ token: key, action: 'hourly' }) })
       .then(function(r){ return r.json(); })
       .then(function(d){
         if (!d.ok || !d.hourly) return;
@@ -300,7 +346,7 @@ button.reload{float:right;font-size:12px;padding:5px 12px;border-radius:8px;bord
   }
   function loadTeam(){
     if (!key) return;
-    fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ token: key, action: 'team' }) })
+    btnFetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ token: key, action: 'team' }) })
       .then(function(r){ return r.json(); })
       .then(function(d){
         if (!d.ok || !d.team) return;
