@@ -271,14 +271,38 @@ function doPunch(type){
   $('camPanel').classList.remove('hidden');
   startCamera();
 }
+function camAlive(){
+  if (!camStream) return false;
+  var t = camStream.getVideoTracks()[0];
+  return !!t && t.readyState === 'live' && !t.muted;
+}
+function dropCam(){
+  if (camStream) camStream.getTracks().forEach(function(t){ try { t.stop(); } catch (e) {} });
+  camStream = null;
+  var v = $('camVideo'); if (v) v.srcObject = null;
+}
 function startCamera(){
-  if (camStream) { attachCam(); return; }
+  // iPadでは画面スリープや他アプリ使用で映像だけ止まり、ストリームが真っ黒のまま残ることがある。
+  // 生きていないストリームは捨てて取り直す（再起動しないと直らない状態を作らない）。
+  if (camAlive()) { attachCam(); return; }
+  dropCam();
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { $('camErr').textContent = 'この端末ではカメラが使えません'; return; }
   navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false })
-    .then(function(s){ camStream = s; attachCam(); })
+    .then(function(s){
+      camStream = s;
+      s.getVideoTracks().forEach(function(t){
+        t.onended = function(){ if (camStream === s) dropCam(); };
+        t.onmute = function(){ if (camStream === s) dropCam(); };
+      });
+      attachCam();
+    })
     .catch(function(){ $('camErr').textContent = 'カメラを起動できませんでした。許可を確認してください'; });
 }
-function attachCam(){ var v = $('camVideo'); if (v.srcObject !== camStream) v.srcObject = camStream; }
+function attachCam(){
+  var v = $('camVideo');
+  if (v.srcObject !== camStream) v.srcObject = camStream;
+  var pr = v.play(); if (pr && pr.catch) pr.catch(function(){});
+}
 function bindCamFlow(){
   $('camCancel').onclick = function(){
     // カメラをやめたら打刻せず通常の画面に戻る。写真なしの打刻は認めない（社長指示 2026-11-21）
@@ -545,7 +569,12 @@ function silentRefresh(){
   }, function(){});
 }
 setInterval(silentRefresh, 5 * 60 * 1000);
-document.addEventListener('visibilitychange', function(){ if (!document.hidden) silentRefresh(); });
+document.addEventListener('visibilitychange', function(){
+  if (document.hidden) return;
+  silentRefresh();
+  // 画面に戻った時点でカメラ画面が開いていて映像が止まっていたら取り直す
+  if (!$('camPanel').classList.contains('hidden') && !camAlive()) startCamera();
+});
 if (state.token) initMain(); else { $('viewRegister').classList.remove('hidden'); }
 </script>
 </body>
