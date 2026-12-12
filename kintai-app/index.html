@@ -451,7 +451,8 @@ function openDecl(staff, res){
   fillTimeSelects($('declH'), $('declM'));
   $('declNote').value = ''; $('declErr').textContent = '';
   $('declDesc').classList.remove('hidden');
-  ['declSend','declSkip'].forEach(function(id){ $(id).classList.remove('hidden'); });
+  // 前の人の申請で無効化されたままにならないよう、開くたびに押せる状態へ戻す
+  ['declSend','declSkip'].forEach(function(id){ $(id).classList.remove('hidden'); $(id).disabled = false; });
   document.querySelectorAll('#declPanel label, #declPanel .timeRow, #declPanel textarea').forEach(function(el){ el.classList.remove('hidden'); });
   $('declDone').classList.add('hidden');
   $('declPanel').classList.remove('hidden');
