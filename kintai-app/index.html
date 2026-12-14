@@ -262,19 +262,25 @@ function startClock(){
   }
   tick(); setInterval(tick, 500);
 }
-var pendingPunch = null, camStream = null;
+var pendingPunch = null, camStream = null, camStarting = false, camIdleTimer = null;
 function doPunch(type){
   if (!state.selected) return;
   pendingPunch = { type: type, staff: state.selected };
   $('camTitle').textContent = pendingPunch.staff.name + 'さんの' + type;
   $('camErr').textContent = '';
   $('camPanel').classList.remove('hidden');
+  updateShutter();
   startCamera();
+  watchCamFrames();
 }
 function camAlive(){
+  // iPadでは撮影画面を閉じたり画面が隠れたりするたびに映像が一時的にミュートされる。
+  // ミュートは「死んだ」わけではないので、捨てる判定には使わない（捨てると毎回カメラの
+  // 取り直しになり、黒い画面の待ちが毎回発生する）。本当に止まった映像は
+  // watchCamFrames のフレーム進行チェックで検出して取り直す。
   if (!camStream) return false;
   var t = camStream.getVideoTracks()[0];
-  return !!t && t.readyState === 'live' && !t.muted;
+  return !!t && t.readyState === 'live';
 }
 function dropCam(){
   if (camStream) camStream.getTracks().forEach(function(t){ try { t.stop(); } catch (e) {} });
@@ -282,26 +288,58 @@ function dropCam(){
   var v = $('camVideo'); if (v) v.srcObject = null;
 }
 function startCamera(){
-  // iPadでは画面スリープや他アプリ使用で映像だけ止まり、ストリームが真っ黒のまま残ることがある。
-  // 生きていないストリームは捨てて取り直す（再起動しないと直らない状態を作らない）。
   if (camAlive()) { attachCam(); return; }
+  if (camStarting) return;
   dropCam();
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { $('camErr').textContent = 'この端末ではカメラが使えません'; return; }
-  navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false })
+  camStarting = true;
+  // 解像度を抑えるとカメラの立ち上がりが速く、写真の送信も軽くなる（顔が分かれば十分）
+  navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }, audio: false })
     .then(function(s){
+      camStarting = false;
       camStream = s;
       s.getVideoTracks().forEach(function(t){
         t.onended = function(){ if (camStream === s) dropCam(); };
-        t.onmute = function(){ if (camStream === s) dropCam(); };
       });
       attachCam();
     })
-    .catch(function(){ $('camErr').textContent = 'カメラを起動できませんでした。許可を確認してください'; });
+    .catch(function(){ camStarting = false; $('camErr').textContent = 'カメラを起動できませんでした。許可を確認してください'; });
 }
 function attachCam(){
   var v = $('camVideo');
   if (v.srcObject !== camStream) v.srcObject = camStream;
   var pr = v.play(); if (pr && pr.catch) pr.catch(function(){});
+}
+// 名前を選んだ時点でカメラを先に起動しておく（出勤/退勤を押したときには映像が出ている）。
+// 撮影画面を開かないまま放置されたら90秒で止める。
+function prewarmCamera(){
+  startCamera();
+  if (camIdleTimer) clearTimeout(camIdleTimer);
+  camIdleTimer = setTimeout(function(){
+    if ($('camPanel').classList.contains('hidden')) dropCam();
+  }, 90000);
+}
+// 撮影画面を開いたあと、映像のフレームが進んでいるか確かめる。止まったまま（真っ黒・静止）なら
+// 一度だけ取り直す。進んでいれば何もしないので、通常の打刻に待ちは増えない。
+function watchCamFrames(){
+  var v = $('camVideo');
+  var t0 = v.currentTime, waited = 0;
+  var iv = setInterval(function(){
+    if ($('camPanel').classList.contains('hidden')) { clearInterval(iv); return; }
+    waited += 150;
+    if (v.videoWidth && v.currentTime > t0) { clearInterval(iv); updateShutter(); return; }
+    if (waited >= 900) {
+      clearInterval(iv);
+      if (!camStarting) { dropCam(); startCamera(); }
+    }
+    updateShutter();
+  }, 150);
+}
+function updateShutter(){
+  var v = $('camVideo'), b = $('camShutter');
+  var ready = !!(camStream && v.videoWidth && v.currentTime > 0);
+  b.disabled = !ready;
+  b.textContent = ready ? '📸 撮影して打刻する' : 'カメラ起動中…';
 }
 function bindCamFlow(){
   $('camCancel').onclick = function(){
@@ -313,10 +351,10 @@ function bindCamFlow(){
   $('camShutter').onclick = function(){
     var v = $('camVideo');
     if (!camStream || !v.videoWidth) { $('camErr').textContent = 'カメラの準備中です。少し待ってから押してください'; return; }
-    var scale = Math.min(1, 640 / v.videoWidth);
+    var scale = Math.min(1, 480 / v.videoWidth);
     var c = document.createElement('canvas'); c.width = Math.round(v.videoWidth * scale); c.height = Math.round(v.videoHeight * scale);
     var ctx = c.getContext('2d'); ctx.translate(c.width, 0); ctx.scale(-1, 1); ctx.drawImage(v, 0, 0, c.width, c.height);
-    var data = c.toDataURL('image/jpeg', 0.7);
+    var data = c.toDataURL('image/jpeg', 0.6);
     $('ovPhoto').src = data;
     $('camPanel').classList.add('hidden');
     submitPunch(data);
@@ -369,7 +407,7 @@ function renderGrid(){
     var pressTimer = null, longPressed = false;
     d.addEventListener('pointerdown', function(){ longPressed = false; pressTimer = setTimeout(function(){ longPressed = true; openIconPicker(s); }, 650); });
     ['pointerup','pointerleave','pointercancel'].forEach(function(ev){ d.addEventListener(ev, function(){ if (pressTimer) clearTimeout(pressTimer); }); });
-    d.onclick = function(){ if (longPressed) { longPressed = false; return; } state.selected = s; $('selName').textContent = s.name; updatePunchButtons(); renderGrid(); };
+    d.onclick = function(){ if (longPressed) { longPressed = false; return; } state.selected = s; $('selName').textContent = s.name; updatePunchButtons(); renderGrid(); prewarmCamera(); };
     grid.appendChild(d);
   });
   if (!grid.children.length) note('表示するスタッフがいません');
