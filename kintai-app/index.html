@@ -56,6 +56,7 @@
   .punchBtns { display:flex; gap:14px; }
   .punch { flex:1; padding:26px 0; font-size:33px; font-weight:800; border:none; border-radius:12px; color:#fff; cursor:pointer; }
   .punch:disabled { opacity:.3; }
+  #photoQueueStatus { margin-top:8px; text-align:center; color:#9a5b00; font-size:14px; font-weight:700; }
   #btnIn { background:#2196d3; } #btnOut { background:#e07b39; }
   #ovPhoto { max-width:220px; max-height:170px; border-radius:10px; margin-bottom:14px; }
   .staff.sel .cd { color:#dff3e2; }
@@ -140,6 +141,7 @@
         <button class="punch" id="btnIn" disabled>出勤</button>
         <button class="punch" id="btnOut" disabled>退勤</button>
       </div>
+      <div id="photoQueueStatus" class="hidden"></div>
     </div>
   </div>
 </div>
@@ -219,10 +221,141 @@ function apiCall(body, onOk, onErr){
     .then(function(res){ if (timer) clearTimeout(timer); if (onOk) onOk(res); })
     .catch(function(e){ if (timer) clearTimeout(timer); if (onErr) onErr(e); });
 }
+function photoQueueRequest(action, item, onOk, onErr){
+  var body = { action: action, token: item.token || state.token, eventId: item.eventId };
+  if (action === 'uploadPunchPhoto') body.photo = item.photo;
+  apiCall(body, onOk, onErr);
+}
 var ICON_COLORS = ['#7a9e43','#c96a2c','#4a7ebb','#9e4a7a','#3f8f7d','#b03a3a','#5d6db0','#8a6d3b','#2c7a9e','#6a9e43'];
 
 function $(id){ return document.getElementById(id); }
 function showBanner(msg){ var b=$('banner'); b.textContent=msg; b.classList.remove('hidden'); setTimeout(function(){ b.classList.add('hidden'); }, 4200); }
+// 撮影済み写真の保存待ちキュー。打刻記録を先に確定して完了表示を出し、写真は裏で送る。
+// 画面を閉じても localStorage に残り、開き直し・通信回復・1分ごとの確認で自動再送する。
+var PHOTO_QUEUE_KEY = 'ecran_att_photo_queue_v1';
+var photoQueue = [], photoQueueSending = false, photoQueueTimer = null;
+function loadPhotoQueue(){
+  try {
+    var raw = _ls ? _ls.getItem(PHOTO_QUEUE_KEY) : null;
+    var arr = raw ? JSON.parse(raw) : [];
+    photoQueue = Array.isArray(arr) ? arr.filter(function(x){ return x && x.eventId && x.photo; }) : [];
+  } catch (e) { photoQueue = []; }
+  var changed = false;
+  photoQueue.forEach(function(x){
+    if (x.state === 'recordSending') { x.state = 'recordPending'; x.nextAttemptAt = 0; changed = true; }
+  });
+  if (changed) savePhotoQueue();
+  updatePhotoQueueStatus();
+}
+function savePhotoQueue(){
+  if (!_ls) return false;
+  try { _ls.setItem(PHOTO_QUEUE_KEY, JSON.stringify(photoQueue)); return true; } catch (e) { return false; }
+}
+function updatePhotoQueueStatus(){
+  var el = $('photoQueueStatus');
+  if (!el) return;
+  var waiting = photoQueue.filter(function(x){ return x.state !== 'recordSending'; });
+  if (!waiting.length) { el.classList.add('hidden'); el.textContent = ''; return; }
+  var stuck = waiting.some(function(x){ return x.permanent || (x.attempts || 0) >= 3; });
+  el.textContent = '写真の保存待ち ' + waiting.length + '件（自動で再送中' + (stuck ? '。消えない場合は事務所へ連絡してください' : '') + '）';
+  el.classList.remove('hidden');
+}
+function findPhotoQueueItem(eventId){
+  for (var i = 0; i < photoQueue.length; i++) if (photoQueue[i].eventId === eventId) return photoQueue[i];
+  return null;
+}
+function enqueuePhoto(item){
+  if (photoQueue.length >= 100) return false;
+  photoQueue = photoQueue.filter(function(x){ return x.eventId !== item.eventId; });
+  photoQueue.push(item);
+  if (!savePhotoQueue()) {
+    photoQueue = photoQueue.filter(function(x){ return x.eventId !== item.eventId; });
+    updatePhotoQueueStatus();
+    return false;
+  }
+  updatePhotoQueueStatus();
+  return true;
+}
+function removePhotoQueueItem(eventId){
+  photoQueue = photoQueue.filter(function(x){ return x.eventId !== eventId; });
+  savePhotoQueue();
+  updatePhotoQueueStatus();
+}
+function schedulePhotoQueue(delay){
+  if (photoQueueTimer) clearTimeout(photoQueueTimer);
+  photoQueueTimer = setTimeout(processPhotoQueue, Math.max(0, delay || 0));
+}
+function photoQueueDelay(attempts){
+  return Math.min(300000, 5000 * Math.pow(2, Math.min(Math.max(attempts - 1, 0), 6)));
+}
+function processPhotoQueue(){
+  if (photoQueueSending) return;
+  var now = Date.now(), item = null, nextDelay = null;
+  for (var i = 0; i < photoQueue.length; i++) {
+    var x = photoQueue[i];
+    if (x.state === 'recordSending') continue;
+    var due = Number(x.nextAttemptAt || 0);
+    if (due <= now) { item = x; break; }
+    var wait = due - now;
+    if (nextDelay === null || wait < nextDelay) nextDelay = wait;
+  }
+  if (!item) {
+    updatePhotoQueueStatus();
+    if (nextDelay !== null) schedulePhotoQueue(nextDelay);
+    return;
+  }
+  photoQueueSending = true;
+  function done(){ photoQueueSending = false; updatePhotoQueueStatus(); schedulePhotoQueue(0); }
+  function retry(res){
+    item.attempts = (item.attempts || 0) + 1;
+    item.permanent = !!(res && res.permanent);
+    item.lastError = (res && res.error) || '通信エラー';
+    item.nextAttemptAt = Date.now() + (item.permanent ? 30 * 60 * 1000 : photoQueueDelay(item.attempts));
+    savePhotoQueue();
+    done();
+  }
+  if (item.state === 'recordPending') {
+    photoQueueRequest('punchPhotoStatus', item, function(res){
+      if (res && res.ok && res.exists && res.photoPending) {
+        item.state = 'ready'; item.attempts = 0; item.permanent = false; item.nextAttemptAt = 0;
+        savePhotoQueue(); done();
+      } else if (res && res.ok && res.exists) {
+        removePhotoQueueItem(item.eventId); done();
+      } else if (res && res.ok && !res.exists) {
+        if (Date.now() - Number(item.createdAt || 0) > 24 * 60 * 60 * 1000) removePhotoQueueItem(item.eventId);
+        else { item.nextAttemptAt = Date.now() + 60000; savePhotoQueue(); }
+        done();
+      } else retry(res);
+    }, function(){ retry(null); });
+    return;
+  }
+  photoQueueRequest('uploadPunchPhoto', item, function(res){
+    if (res && res.ok) { removePhotoQueueItem(item.eventId); done(); }
+    else retry(res);
+  }, function(){ retry(null); });
+}
+function markPhotoReady(localEventId, res){
+  var item = findPhotoQueueItem(localEventId);
+  if (!item) return;
+  if (!res || !res.photoPending) { removePhotoQueueItem(localEventId); return; }
+  var serverEventId = res.eventId || localEventId;
+  var existing = photoQueue.filter(function(x){ return x !== item && x.eventId === serverEventId && x.state === 'ready'; })[0];
+  if (existing) { removePhotoQueueItem(localEventId); processPhotoQueue(); return; }
+  item.eventId = serverEventId;
+  item.state = 'ready'; item.attempts = 0; item.permanent = false; item.nextAttemptAt = 0;
+  savePhotoQueue(); updatePhotoQueueStatus(); processPhotoQueue();
+}
+function discardPhoto(localEventId){ removePhotoQueueItem(localEventId); }
+function holdPhotoForRecordCheck(localEventId){
+  var item = findPhotoQueueItem(localEventId);
+  if (!item) return;
+  item.state = 'recordPending';
+  item.nextAttemptAt = Date.now() + 10000;
+  savePhotoQueue(); updatePhotoQueueStatus(); schedulePhotoQueue(10000);
+}
+loadPhotoQueue();
+window.addEventListener('online', processPhotoQueue);
+setInterval(processPhotoQueue, 60000);
 function iconColor(code){ var n=0; for (var i=0;i<code.length;i++) n += code.charCodeAt(i); return ICON_COLORS[n % ICON_COLORS.length]; }
 function iconChar(name){ return name ? name.charAt(0) : '?'; }
 var ICON_SET = ['🐶','🐱','🐰','🐻','🐼','🦊','🐨','🐯','🦁','🐷','🐸','🐵','🌸','🌻','🍓','🍎','🍊','🍋','🍇','☕','🍰','🍮','🍩','⭐'];
@@ -430,41 +563,86 @@ function submitPunch(photo){
   if (!pendingPunch) return;
   var staff = pendingPunch.staff, type = pendingPunch.type; pendingPunch = null;
   $('btnIn').disabled = true; $('btnOut').disabled = true;
-  var req = { token: state.token, staffCode: staff.code, type: type, eventId: 'ev' + Date.now() + Math.floor(Math.random()*1000000), photo: photo };
+  var eventId = 'ev' + Date.now() + Math.floor(Math.random()*1000000);
+  var req = { token: state.token, staffCode: staff.code, type: type, eventId: eventId };
+  // 写真を端末の保存待ちキューへ先に保持できたら、記録だけ先に確定して完了表示を出す。
+  // 保持できない端末では従来どおり写真を同送し、保存できてから記録する。
+  var queued = enqueuePhoto({ eventId: eventId, token: state.token, staffCode: staff.code, staffName: staff.name, type: type, photo: photo, state: 'recordSending', createdAt: Date.now(), attempts: 0, nextAttemptAt: 0 });
+  if (queued) { req.photoDeferred = true; req.photoCaptured = true; req.photoSize = photo.length; }
+  else req.photo = photo;
   // 撮影後すぐに挨拶を表示。ただしサーバー確認前に「打刻完了」とは表示しない。
   var now = new Date();
   $('ovName').textContent = staff.name + 'さん';
   $('ovMain').textContent = type + 'を記録中…';
   $('ovTime').textContent = ('0'+now.getHours()).slice(-2) + ':' + ('0'+now.getMinutes()).slice(-2);
-  $('ovSub').textContent = (type === '出勤' ? 'おはようございます！' : 'お疲れさまでした！') + '（保存中）';
-  $('ovPhoto').classList.toggle('hidden', !req.photo);
+  $('ovSub').textContent = (type === '出勤' ? 'おはようございます！' : 'お疲れさまでした！') + '（記録中）';
+  $('ovPhoto').classList.toggle('hidden', !photo);
   $('overlay').classList.remove('hidden');
   punchSaving = true;
-  function fail(msg){
+  // 理由が要る打刻は、サーバー応答を待たずに理由画面を先に出す（端末側の予定データで判定。
+  // サーバー判定と食い違ったら確定時に閉じる。回答は打刻確定後にそのまま送信される）
+  var predicted = predictReason(staff, type);
+  var flow = { serverRes: null, queuedReason: null, confirm: null };
+  if (predicted) openReason(staff, { reasonRequest: predicted, eventId: req.eventId }, flow);
+  function fail(msg, keepPhoto){
     punchSaving = false;
+    if (predicted) $('reasonPanel').classList.add('hidden');
+    if (queued && keepPhoto) holdPhotoForRecordCheck(eventId);
+    else if (queued) discardPhoto(eventId);
     $('overlay').classList.add('hidden');
     showBanner('保存されていません：' + msg + '　もう一度押してください');
     updatePunchButtons();
   }
   apiCall(Object.assign({ action: 'punch' }, req), function(res){
     punchSaving = false;
+    flow.serverRes = res;
     if (res && res.ok) {
+      if (queued) markPhotoReady(eventId, res); // 写真保存は完了表示の後ろで進む
       applyPunchStatus(staff, res); // 退勤後の緑→青は5分更新を待たず即時反映
       $('ovName').textContent = res.staffName + 'さん';
       $('ovMain').textContent = res.type + '打刻完了 ✓';
       $('ovTime').textContent = res.time;
       $('ovSub').textContent = res.duplicate ? 'すでに記録されています' : (res.type === '出勤' ? 'おはようございます！' : 'お疲れさまでした！');
-      setTimeout(function(){
+      if (predicted && res.reasonRequest && !res.needsStartDeclaration) {
+        if (flow.confirm) flow.confirm(res);
+        $('overlay').classList.add('hidden'); clearSelection(); renderGrid();
+      } else if (res.reasonRequest || res.needsStartDeclaration) {
+        if (predicted) $('reasonPanel').classList.add('hidden');
         $('overlay').classList.add('hidden'); clearSelection(); renderGrid();
         afterPunch(staff, res);
-      }, 2000);
+      } else {
+        if (predicted) $('reasonPanel').classList.add('hidden');
+        setTimeout(function(){
+          $('overlay').classList.add('hidden'); clearSelection(); renderGrid();
+          afterPunch(staff, res);
+        }, 2000);
+      }
     } else {
-      fail((res && res.error) || '通信エラー');
+      fail((res && res.error) || '通信エラー', false);
       if (res && res.needRegister) { store.remove(TOKEN_KEY); location.reload(); }
     }
-  }, function(){ fail('通信エラー'); });
+  }, function(){ fail('通信エラー', true); });
 }
 var pendingReason = null, pendingStaff = null, selectedReason = '';
+// 理由が要るかの端末側判定（サーバー Punch.gs と同じ基準。予定データは画面読み込み時に取得済み）
+function predictReason(staff, type){
+  if (!state.plan || !state.plan.found) return null;
+  var segs = state.plan.byStaff[staff.code];
+  if (!segs || !segs.length) return null;
+  function minOf(hhmm){ var p = String(hhmm).split(':'); return Number(p[0]) * 60 + Number(p[1]); }
+  var now = new Date(), nowMin = now.getHours() * 60 + now.getMinutes();
+  if (type === '出勤') {
+    var pStart = segs.map(function(x){ return x.start; }).sort()[0];
+    var early = minOf(pStart) - nowMin;
+    return early >= 15 ? { kind: '早出', minutes: early } : null;
+  }
+  var pEnd = segs.map(function(x){ return x.end; }).sort()[segs.length - 1];
+  var latest = '';
+  Object.keys(state.plan.byStaff).forEach(function(c){ state.plan.byStaff[c].forEach(function(x){ if (x.end > latest) latest = x.end; }); });
+  var late = nowMin - minOf(pEnd);
+  var threshold = (pEnd === latest) ? 15 : 30;
+  return late >= threshold ? { kind: '延長', minutes: late } : null;
+}
 var REASON_OPTS = {
   '早出': ['開店準備のため','業務量・混雑への対応','社員からの指示','シフト変更・交代','その他'],
   '延長': ['お客様対応・混雑','閉店作業の遅れ','業務が終わらなかったため','社員からの指示','シフト変更・交代','打刻押し忘れ','その他']
@@ -513,10 +691,13 @@ function openDecl(staff, res){
   };
   $('declSkip').onclick = function(){ $('declPanel').classList.add('hidden'); if (pendingReason) openReason(staff, res); };
 }
-function openReason(staff, res){
+function openReason(staff, res, flow){
   var rq = res.reasonRequest; selectedReason = '';
-  $('reasonTitle').textContent = rq.kind + 'の理由を教えてください';
-  $('reasonDesc').innerHTML = '予定より ' + rq.minutes + '分 ' + (rq.kind === '早出' ? '早く' : '長く') + '勤務しています。<br>' + rq.kind + '勤務には、原則として事前に社員の承諾が必要です。';
+  function showDesc(){
+    $('reasonTitle').textContent = rq.kind + 'の理由を教えてください';
+    $('reasonDesc').innerHTML = '予定より ' + rq.minutes + '分 ' + (rq.kind === '早出' ? '早く' : '長く') + '勤務しています。<br>' + rq.kind + '勤務には、原則として事前に社員の承諾が必要です。';
+  }
+  showDesc();
   var box = $('reasonOpts'); box.innerHTML = '';
   REASON_OPTS[rq.kind].forEach(function(opt){
     var d = document.createElement('div'); d.className = 'reasonOpt'; d.textContent = opt;
@@ -527,8 +708,18 @@ function openReason(staff, res){
   $('reasonSend').disabled = false; $('reasonSend').textContent = '回答する';
   $('reasonPanel').classList.remove('hidden');
   var reasonSaving = false;
+  if (flow) flow.confirm = function(serverRes){
+    rq = serverRes.reasonRequest; res.eventId = serverRes.eventId; showDesc();
+    if (flow.queuedReason) { var q = flow.queuedReason; flow.queuedReason = null; reasonSaving = false; save(q, 0); }
+  };
   function save(reason, attempt){
     if (reasonSaving) return;
+    if (flow && !flow.serverRes) {
+      reasonSaving = true; flow.queuedReason = reason;
+      var qb = $('reasonSend'); qb.disabled = true; qb.textContent = '打刻を記録中…';
+      $('reasonErr').textContent = '打刻の記録が終わり次第、そのまま送信します';
+      return;
+    }
     reasonSaving = true;
     var sendBtn = $('reasonSend');
     sendBtn.disabled = true; sendBtn.textContent = '送信中…'; $('reasonErr').textContent = '';
@@ -558,7 +749,7 @@ function initMain(){
     if (!res || !res.ok) { $('viewRegister').classList.remove('hidden'); $('viewMain').classList.add('hidden'); if (res && res.error) $('regErr').textContent = res.error; return; }
     state.staff = res.staff; state.otherStaff = res.otherStaff; state.plan = res.plan || { found: false, byStaff: {} }; state.status = res.status || {};
     $('viewRegister').classList.add('hidden'); $('viewMain').classList.remove('hidden');
-    renderGrid(); startClock(); bindCamFlow();
+    renderGrid(); startClock(); bindCamFlow(); processPhotoQueue();
   }, function(){ showBanner('サーバーに接続できませんでした'); });
 }
 document.querySelectorAll('.storeBtn').forEach(function(b){
@@ -610,7 +801,7 @@ function silentRefresh(){
 setInterval(silentRefresh, 5 * 60 * 1000);
 document.addEventListener('visibilitychange', function(){
   if (document.hidden) return;
-  silentRefresh();
+  silentRefresh(); processPhotoQueue();
   // 画面に戻った時点でカメラ画面が開いていて映像が止まっていたら取り直す
   if (!$('camPanel').classList.contains('hidden') && !camAlive()) startCamera();
 });
