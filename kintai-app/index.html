@@ -603,6 +603,12 @@ function submitPunch(photo){
       $('ovMain').textContent = res.type + '打刻完了 ✓';
       $('ovTime').textContent = res.time;
       $('ovSub').textContent = res.duplicate ? 'すでに記録されています' : (res.type === '出勤' ? 'おはようございます！' : 'お疲れさまでした！');
+      var nearStartNotice = !res.duplicate && res.type === '出勤' && Number(res.nearStartStreak) >= 2;
+      if (nearStartNotice) {
+        var streak = Number(res.nearStartStreak);
+        $('ovSub').textContent = '始業直前の打刻が' + streak + '回続いています。' +
+          (streak === 2 ? '次回は時間に余裕を持って出勤しましょう。' : '次回は時間に余裕を持って出勤してください。');
+      }
       if (predicted && res.reasonRequest && !res.needsStartDeclaration) {
         if (flow.confirm) flow.confirm(res);
         $('overlay').classList.add('hidden'); clearSelection(); renderGrid();
@@ -615,7 +621,7 @@ function submitPunch(photo){
         setTimeout(function(){
           $('overlay').classList.add('hidden'); clearSelection(); renderGrid();
           afterPunch(staff, res);
-        }, 2000);
+        }, nearStartNotice ? 4500 : 2000);
       }
     } else {
       fail((res && res.error) || '通信エラー', false);
