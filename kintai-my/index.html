@@ -402,6 +402,10 @@ function loadPayslip(ym) {
     document.getElementById('payPrintHead').textContent = '給与明細 ' + ym.replace('-', '年') + '月分 ' + (document.getElementById('staffName').textContent || '');
     var html = '';
     res.items.forEach(function (it) {
+      if ((it.name === '支給' || it.name === '控除' || it.name === '年末調整') && !it.value) {
+        html += '<tr class="sum"><td class="item" colspan="2">' + it.name + '</td></tr>';
+        return;
+      }
       var sum = /合計|差引|総支給|支給額/.test(it.name) ? ' class="sum"' : '';
       html += '<tr' + sum + '><td class="item">' + String(it.name).replace(/</g, '&lt;') + '</td><td class="val">' + String(it.value).replace(/</g, '&lt;') + '</td></tr>';
     });
@@ -414,7 +418,7 @@ function loadPayslip(ym) {
 function esc_(s) { return String(s == null ? '' : s).replace(/</g, '&lt;'); }
 // 印刷用：一般的な給与明細の様式（勤怠・支給・控除の3ブロック＋差引支給額）で組み立てる。画面の見え方は変えない
 function buildSlipPrint(ym, items) {
-  var payDate = '', att = [], pay = [], ded = [], notes = [];
+  var payDate = '', att = [], pay = [], ded = [], nencho = [], notes = [];
   var payTotal = null, dedTotal = null, net = null, phase = 0;
   var ATT = ['出勤日数', '所定日数', '労働時間', '実働時間', '残業時間', '普通残業時間', '深夜時間', '深夜労働時間', '休日労働時間', '有給', '有給日数', '有給休暇', '欠勤', '欠勤日数', '遅刻早退'];
   items.forEach(function (it) {
@@ -423,6 +427,8 @@ function buildSlipPrint(ym, items) {
     if (n === '支給合計' || n === '総支給額' || n === '支給額合計') { payTotal = it; phase = 1; return; }
     if (n === '控除合計') { dedTotal = it; phase = 2; return; }
     if (n === '差引支給額') { net = it; return; }
+    if (n === '支給' || n === '控除' || n === '年末調整') { if (!it.value) return; }
+    if (n === '年末調整還付' || n === '年末調整徴収') { nencho.push(it); return; }
     if (phase === 0 && ATT.indexOf(n) >= 0) { att.push(it); return; }
     if (phase === 0) { pay.push(it); return; }
     if (phase === 1) { ded.push(it); return; }
@@ -440,9 +446,9 @@ function buildSlipPrint(ym, items) {
   var h = '<div class="slip">' +
     '<div class="slip-top"><div class="slip-title">給与明細書</div><div class="slip-co">合同会社パートナーズカフェカンパニー</div></div>' +
     '<div class="slip-meta">支給日：' + esc_(pd || '―') + '　　対象：' + ym.replace('-', '年') + '月分　　<b>' + esc_(name) + ' 様</b>' + (store ? '（' + esc_(store) + '）' : '') + '</div>' +
-    '<table class="slip-grid"><tr><th style="width:26%;">勤怠</th><th style="width:37%;">支給</th><th style="width:37%;">控除</th></tr>' +
-    '<tr><td><table class="slip-in">' + rows(att) + '</table></td><td><table class="slip-in">' + rows(pay) + '</table></td><td><table class="slip-in">' + rows(ded) + '</table></td></tr>' +
-    '<tr class="slip-tot"><td></td><td><table class="slip-in"><tr><td>支給合計</td><td class="v">' + esc_(payTotal ? payTotal.value : '') + '</td></tr></table></td><td><table class="slip-in"><tr><td>控除合計</td><td class="v">' + esc_(dedTotal ? dedTotal.value : '') + '</td></tr></table></td></tr></table>' +
+    '<table class="slip-grid"><tr><th style="width:' + (nencho.length ? '20' : '26') + '%;">勤怠</th><th>支給</th><th>控除</th>' + (nencho.length ? '<th>年末調整</th>' : '') + '</tr>' +
+    '<tr><td><table class="slip-in">' + rows(att) + '</table></td><td><table class="slip-in">' + rows(pay) + '</table></td><td><table class="slip-in">' + rows(ded) + '</table></td>' + (nencho.length ? '<td><table class="slip-in">' + rows(nencho) + '</table></td>' : '') + '</tr>' +
+    '<tr class="slip-tot"><td></td><td><table class="slip-in"><tr><td>支給合計</td><td class="v">' + esc_(payTotal ? payTotal.value : '') + '</td></tr></table></td><td><table class="slip-in"><tr><td>控除合計</td><td class="v">' + esc_(dedTotal ? dedTotal.value : '') + '</td></tr></table></td>' + (nencho.length ? '<td></td>' : '') + '</tr></table>' +
     '<div class="slip-net">差引支給額<b>' + esc_(net ? net.value : '') + ' 円</b></div>' +
     (notes.length ? '<div class="slip-note">' + notes.map(function (it) { return esc_(it.name) + '：' + esc_(it.value); }).join('　／　') + '</div>' : '') +
     '</div>';
