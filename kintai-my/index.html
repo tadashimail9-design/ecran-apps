@@ -65,8 +65,9 @@
   .bigline { font-size: 17px; font-weight: 700; }
   .done-note { font-size: 13px; color: #2e7d32; margin-top: 10px; text-align: center; }
   .pay-print-head { display: none; }
-  #payPrintBtn { margin: 0 0 10px; padding: 8px 18px; font-size: 14px; border: 1px solid #b9c6cc; background: #fff; border-radius: 8px; color: #2b2b2b; }
+  #payPrintBtn, #gensenPrintBtn { margin: 0 0 10px; padding: 8px 18px; font-size: 14px; border: 1px solid #b9c6cc; background: #fff; border-radius: 8px; color: #2b2b2b; }
   #paySlipPrint { display: none; }
+  #gensenPrint { display: none; }
   /* PC幅では印刷様式（横並び）で表示し、縦並び表は隠す */
   @media (min-width: 900px) {
     .wrap { max-width: 1020px; }
@@ -77,8 +78,18 @@
     body * { visibility: hidden; }
     #paySlipPrint, #paySlipPrint * { visibility: visible; }
     #paySlipPrint { display: block; position: absolute; left: 0; top: 0; width: 100%; background: none; box-shadow: none; padding: 0; border-radius: 0; }
-    #payPrintBtn { display: none; }
+    #payPrintBtn, #gensenPrintBtn { display: none; }
+    body.print-gensen #paySlipPrint, body.print-gensen #paySlipPrint * { visibility: hidden; }
+    body.print-gensen #gensenPrint, body.print-gensen #gensenPrint * { visibility: visible; }
+    body.print-gensen #gensenPrint { display: block; position: absolute; left: 0; top: 0; width: 100%; }
   }
+  .gensen-sheet { font-family: sans-serif; color: #222; }
+  .gensen-sheet h2 { font-size: 20px; letter-spacing: 4px; margin: 0 0 4px; }
+  .gensen-sheet .gs-meta { font-size: 13px; margin-bottom: 12px; }
+  .gensen-sheet table { width: 100%; border-collapse: collapse; }
+  .gensen-sheet td { border: 1px solid #333; padding: 8px 12px; font-size: 14px; }
+  .gensen-sheet td.item { width: 45%; background: #eef3f6; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .gensen-sheet td.val { text-align: right; font-variant-numeric: tabular-nums; }
   @page { size: A4 landscape; margin: 12mm; }
   .slip { font-family: sans-serif; color: #222; }
   .slip-top { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 2px solid #333; padding-bottom: 6px; }
@@ -200,10 +211,14 @@
     <div class="card">
       <div class="pay-print-head" id="gensenHead"></div>
       <div id="gensenYears" style="margin:8px 0;"></div>
+      <button id="gensenPdfBtn" type="button" style="display:none">PDFをダウンロード（所定の様式）</button>
+      <button id="gensenPrintBtn" type="button" style="display:none">印刷する</button>
+      <div class="msg" id="gensenMsg"></div>
       <table>
         <tbody id="gensenBody"></tbody>
       </table>
     </div>
+    <div id="gensenPrint"></div>
     </div>
   </div>
 </div>
@@ -212,6 +227,7 @@
 var EXEC_URL = 'https://script.google.com/macros/s/AKfycbzv31BsMHwTv4A_Ev_7MT23AfHcJqLgBvQQC_OychVcsKDcbY29QafwaotsUWn-9tD25w/exec';
 var LS_KEY = 'ecran_my_session';
 var curYm = null;
+var curGensenYear = '';
 
 // ===== ボタン状態表示（共通）: 押したボタンが「処理中…」→緑「✓ できました」になる =====
 var LAST_BTN = null, LAST_BTN_AT = 0, BTN_STATE = new WeakMap();
@@ -477,12 +493,25 @@ function loadGensen(year) {
     if (!res.items) {
       document.getElementById('gensenHead').textContent = '源泉徴収票';
       document.getElementById('gensenBody').innerHTML = '<tr><td>源泉徴収票はまだ登録されていません</td></tr>';
+      document.getElementById('gensenPrintBtn').style.display = 'none';
+      document.getElementById('gensenPdfBtn').style.display = 'none';
+      document.getElementById('gensenPrint').innerHTML = '';
       return;
     }
-    document.getElementById('gensenHead').textContent = '源泉徴収票 ' + res.year + '年分 ' + (document.getElementById('staffName').textContent || '');
+    curGensenYear = res.year;
+    document.getElementById('gensenPdfBtn').style.display = res.hasPdf ? '' : 'none';
+    var staffName = document.getElementById('staffName').textContent || '';
+    document.getElementById('gensenHead').textContent = '源泉徴収票 ' + res.year + '年分 ' + staffName;
     document.getElementById('gensenBody').innerHTML = res.items.map(function (it) {
-      return '<tr><td class="item">' + String(it.name).replace(/</g, '&lt;') + '</td><td class="val">' + String(it.value).replace(/</g, '&lt;') + '</td></tr>';
+      return '<tr><td class="item">' + esc_(it.name) + '</td><td class="val">' + esc_(it.value) + '</td></tr>';
     }).join('');
+    document.getElementById('gensenPrint').innerHTML =
+      '<div class="gensen-sheet"><h2>源泉徴収票</h2>' +
+      '<div class="gs-meta">' + esc_(res.year) + '年分　' + esc_(staffName) + '</div>' +
+      '<table><tbody>' + res.items.map(function (it) {
+        return '<tr><td class="item">' + esc_(it.name) + '</td><td class="val">' + esc_(it.value) + '</td></tr>';
+      }).join('') + '</tbody></table></div>';
+    document.getElementById('gensenPrintBtn').style.display = '';
   }).catch(function () {
     document.getElementById('gensenBody').innerHTML = '<tr><td>通信に失敗しました</td></tr>';
   });
@@ -584,7 +613,59 @@ document.getElementById('prevBtn').addEventListener('click', function () { loadM
 document.getElementById('tabTimeBtn').addEventListener('click', function () { switchTab('time'); });
 document.getElementById('tabPayBtn').addEventListener('click', function () { switchTab('pay'); });
 document.getElementById('tabGensenBtn').addEventListener('click', function () { switchTab('gensen'); });
-document.getElementById('payPrintBtn').addEventListener('click', function () { window.print(); });
+// 印刷は別ページで開く。スマホ（LINE内ブラウザ等）は window.print() が効かず
+// 「押しても何もならない」ため、印刷用ページを開いてそこから印刷・PDF保存できる形にする。
+function openPrintSheet(title, innerHtml) {
+  var css = '';
+  var styleEl = document.querySelector('style');
+  if (styleEl) css = styleEl.textContent;
+  var doc = '<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8">' +
+    '<meta name="viewport" content="width=device-width, initial-scale=1">' +
+    '<title>' + esc_(title) + '</title><style>' + css +
+    'body{background:#fff;margin:16px}.print-bar{margin:0 0 16px}' +
+    '.print-bar button{padding:12px 28px;font-size:16px;border:1px solid #b9c6cc;background:#2f5d7d;color:#fff;border-radius:8px}' +
+    '.print-bar p{font-size:13px;color:#555;margin:8px 0 0}' +
+    '@media print{.print-bar{display:none}body{margin:0}body *{visibility:visible}#paySlipPrint{display:block;position:static}}' +
+    '</style></head><body>' +
+    '<div class="print-bar"><button type="button" onclick="window.print()">印刷・PDF保存</button>' +
+    '<p>ボタンで印刷画面が開かない場合は、ブラウザの共有メニューから「プリント」または「PDFとして保存」を選んでください。</p></div>' +
+    innerHtml + '</body></html>';
+  var url = URL.createObjectURL(new Blob([doc], { type: 'text/html' }));
+  var w = window.open(url, '_blank');
+  if (!w) location.href = url;
+}
+document.getElementById('payPrintBtn').addEventListener('click', function () {
+  openPrintSheet('給与明細書', document.getElementById('paySlipPrint').innerHTML);
+});
+document.getElementById('gensenPdfBtn').addEventListener('click', function () {
+  var session = localStorage.getItem(LS_KEY);
+  var btn = document.getElementById('gensenPdfBtn');
+  var msg = document.getElementById('gensenMsg');
+  btn.disabled = true;
+  msg.textContent = 'PDFを用意しています…';
+  api({ action: 'myGensenPdf', session: session, year: curGensenYear }).then(function (res) {
+    btn.disabled = false;
+    if (!res.ok) { msg.textContent = res.error || '取得できませんでした'; return; }
+    var bin = atob(res.base64);
+    var bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    var url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = res.fileName || '源泉徴収票.pdf';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
+    msg.textContent = 'ダウンロードしました。開いて印刷できます。';
+  }).catch(function () {
+    btn.disabled = false;
+    msg.textContent = '通信に失敗しました。もう一度押してください。';
+  });
+});
+document.getElementById('gensenPrintBtn').addEventListener('click', function () {
+  openPrintSheet('源泉徴収票', document.getElementById('gensenPrint').innerHTML);
+});
 document.getElementById('nextBtn').addEventListener('click', function () { loadMonth(ymShift(curYm, 1)); });
 document.getElementById('logoutBtn').addEventListener('click', function () {
   localStorage.removeItem(LS_KEY);
