@@ -65,7 +65,7 @@
   .bigline { font-size: 17px; font-weight: 700; }
   .done-note { font-size: 13px; color: #2e7d32; margin-top: 10px; text-align: center; }
   .pay-print-head { display: none; }
-  #payPrintBtn, #gensenPrintBtn { margin: 0 0 10px; padding: 8px 18px; font-size: 14px; border: 1px solid #b9c6cc; background: #fff; border-radius: 8px; color: #2b2b2b; }
+  #payPrintBtn, #gensenPdfBtn { margin: 0 0 10px; padding: 8px 18px; font-size: 14px; border: 1px solid #b9c6cc; background: #fff; border-radius: 8px; color: #2b2b2b; }
   #paySlipPrint { display: none; }
   #gensenPrint { display: none; }
   /* PC幅では印刷様式（横並び）で表示し、縦並び表は隠す */
@@ -78,7 +78,7 @@
     body * { visibility: hidden; }
     #paySlipPrint, #paySlipPrint * { visibility: visible; }
     #paySlipPrint { display: block; position: absolute; left: 0; top: 0; width: 100%; background: none; box-shadow: none; padding: 0; border-radius: 0; }
-    #payPrintBtn, #gensenPrintBtn { display: none; }
+    #payPrintBtn, #gensenPdfBtn { display: none; }
     body.print-gensen #paySlipPrint, body.print-gensen #paySlipPrint * { visibility: hidden; }
     body.print-gensen #gensenPrint, body.print-gensen #gensenPrint * { visibility: visible; }
     body.print-gensen #gensenPrint { display: block; position: absolute; left: 0; top: 0; width: 100%; }
@@ -200,7 +200,8 @@
     <div id="panePay" style="display:none">
     <div class="card">
       <div class="pay-print-head" id="payPrintHead"></div>
-      <button id="payPrintBtn" type="button">印刷する</button>
+      <button id="payPrintBtn" type="button">PDFをダウンロード</button>
+      <div class="msg" id="payMsg"></div>
       <table id="payTable">
         <tbody id="payBody"></tbody>
       </table>
@@ -212,7 +213,6 @@
       <div class="pay-print-head" id="gensenHead"></div>
       <div id="gensenYears" style="margin:8px 0;"></div>
       <button id="gensenPdfBtn" type="button" style="display:none">PDFをダウンロード（所定の様式）</button>
-      <button id="gensenPrintBtn" type="button" style="display:none">印刷する</button>
       <div class="msg" id="gensenMsg"></div>
       <table>
         <tbody id="gensenBody"></tbody>
@@ -493,7 +493,6 @@ function loadGensen(year) {
     if (!res.items) {
       document.getElementById('gensenHead').textContent = '源泉徴収票';
       document.getElementById('gensenBody').innerHTML = '<tr><td>源泉徴収票はまだ登録されていません</td></tr>';
-      document.getElementById('gensenPrintBtn').style.display = 'none';
       document.getElementById('gensenPdfBtn').style.display = 'none';
       document.getElementById('gensenPrint').innerHTML = '';
       return;
@@ -511,7 +510,6 @@ function loadGensen(year) {
       '<table><tbody>' + res.items.map(function (it) {
         return '<tr><td class="item">' + esc_(it.name) + '</td><td class="val">' + esc_(it.value) + '</td></tr>';
       }).join('') + '</tbody></table></div>';
-    document.getElementById('gensenPrintBtn').style.display = '';
   }).catch(function () {
     document.getElementById('gensenBody').innerHTML = '<tr><td>通信に失敗しました</td></tr>';
   });
@@ -613,37 +611,15 @@ document.getElementById('prevBtn').addEventListener('click', function () { loadM
 document.getElementById('tabTimeBtn').addEventListener('click', function () { switchTab('time'); });
 document.getElementById('tabPayBtn').addEventListener('click', function () { switchTab('pay'); });
 document.getElementById('tabGensenBtn').addEventListener('click', function () { switchTab('gensen'); });
-// 印刷は別ページで開く。スマホ（LINE内ブラウザ等）は window.print() が効かず
-// 「押しても何もならない」ため、印刷用ページを開いてそこから印刷・PDF保存できる形にする。
-function openPrintSheet(title, innerHtml) {
-  var css = '';
-  var styleEl = document.querySelector('style');
-  if (styleEl) css = styleEl.textContent;
-  var doc = '<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8">' +
-    '<meta name="viewport" content="width=device-width, initial-scale=1">' +
-    '<title>' + esc_(title) + '</title><style>' + css +
-    'body{background:#fff;margin:16px}.print-bar{margin:0 0 16px}' +
-    '.print-bar button{padding:12px 28px;font-size:16px;border:1px solid #b9c6cc;background:#2f5d7d;color:#fff;border-radius:8px}' +
-    '.print-bar p{font-size:13px;color:#555;margin:8px 0 0}' +
-    '@media print{.print-bar{display:none}body{margin:0}body *{visibility:visible}#paySlipPrint{display:block;position:static}}' +
-    '</style></head><body>' +
-    '<div class="print-bar"><button type="button" onclick="window.print()">印刷・PDF保存</button>' +
-    '<p>ボタンで印刷画面が開かない場合は、ブラウザの共有メニューから「プリント」または「PDFとして保存」を選んでください。</p></div>' +
-    innerHtml + '</body></html>';
-  var url = URL.createObjectURL(new Blob([doc], { type: 'text/html' }));
-  var w = window.open(url, '_blank');
-  if (!w) location.href = url;
-}
-document.getElementById('payPrintBtn').addEventListener('click', function () {
-  openPrintSheet('給与明細書', document.getElementById('paySlipPrint').innerHTML);
-});
-document.getElementById('gensenPdfBtn').addEventListener('click', function () {
+// PDFダウンロード（給与明細・源泉徴収票共通）。別ページを開く印刷は
+// LINE内ブラウザ等で開けず「押しても何もならない」ため、サーバーで作った
+// PDFを受け取ってそのままダウンロードする形にする。
+function downloadPdf(btn, msg, payload, fallbackName) {
   var session = localStorage.getItem(LS_KEY);
-  var btn = document.getElementById('gensenPdfBtn');
-  var msg = document.getElementById('gensenMsg');
   btn.disabled = true;
   msg.textContent = 'PDFを用意しています…';
-  api({ action: 'myGensenPdf', session: session, year: curGensenYear }).then(function (res) {
+  payload.session = session;
+  api(payload).then(function (res) {
     btn.disabled = false;
     if (!res.ok) { msg.textContent = res.error || '取得できませんでした'; return; }
     var bin = atob(res.base64);
@@ -652,7 +628,7 @@ document.getElementById('gensenPdfBtn').addEventListener('click', function () {
     var url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
     var a = document.createElement('a');
     a.href = url;
-    a.download = res.fileName || '源泉徴収票.pdf';
+    a.download = res.fileName || fallbackName;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -662,9 +638,14 @@ document.getElementById('gensenPdfBtn').addEventListener('click', function () {
     btn.disabled = false;
     msg.textContent = '通信に失敗しました。もう一度押してください。';
   });
+}
+document.getElementById('payPrintBtn').addEventListener('click', function () {
+  downloadPdf(document.getElementById('payPrintBtn'), document.getElementById('payMsg'),
+    { action: 'myPayslipPdf', ym: curYm }, '給与明細.pdf');
 });
-document.getElementById('gensenPrintBtn').addEventListener('click', function () {
-  openPrintSheet('源泉徴収票', document.getElementById('gensenPrint').innerHTML);
+document.getElementById('gensenPdfBtn').addEventListener('click', function () {
+  downloadPdf(document.getElementById('gensenPdfBtn'), document.getElementById('gensenMsg'),
+    { action: 'myGensenPdf', year: curGensenYear }, '源泉徴収票.pdf');
 });
 document.getElementById('nextBtn').addEventListener('click', function () { loadMonth(ymShift(curYm, 1)); });
 document.getElementById('logoutBtn').addEventListener('click', function () {
