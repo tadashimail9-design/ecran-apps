@@ -37,6 +37,8 @@ h1{font-size:19px;margin:2px 0 2px}
 .links a{display:block;text-align:center;padding:11px 0;font-size:12.5px;border-radius:9px;background:var(--bg);color:var(--ink);text-decoration:none;border:1px solid var(--line)}
 #msg{font-size:13.5px;line-height:1.8;padding:18px 4px}
 .foot{font-size:11px;color:var(--mut);text-align:center;margin-top:14px}
+.rakutenNote{background:#fef3c7;color:#92400e;border:1px solid #b45309;border-radius:10px;padding:8px 12px;margin:0 0 8px;font-size:13px;font-weight:700;line-height:1.6}
+.rakutenNote .sub2{font-size:12px;font-weight:400}
 button.reload{float:right;font-size:12px;padding:5px 12px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
 .hchart{margin-top:10px;border-top:1px solid var(--line);padding-top:8px}
 .hchart .ht{font-size:11.5px;color:var(--mut);margin-bottom:2px}
@@ -312,7 +314,9 @@ function btnFetch() {
         document.getElementById('plTitle').textContent = '月報（' + (Number(M.ym.slice(5, 7))) + '月・月次損益）';
         function p(x){ return (x === null || x === undefined) ? '—' : x.toFixed(1) + '%'; }
         var t = M.total;
-        var h = '<div class="row" style="align-items:baseline"><span style="font-size:14px">両店 FL比率</span><span class="big">' + p(t.fl) + '</span></div>';
+        var h = '';
+        if (M.rakutenMissing) h += '<div class="rakutenNote">楽天カード購入分は未反映です<div class="sub2">仕入高・消耗品費とも入っていません。楽天カード明細を取り込むと、この表示は消えます。</div></div>';
+        h += '<div class="row" style="align-items:baseline"><span style="font-size:14px">両店 FL比率</span><span class="big">' + p(t.fl) + '</span></div>';
         h += '<div class="sline small mut">売上 ' + yen(t.sales) + ' ・ 原価率 ' + p(t.cogsR) + ' ・ 人件費率 ' + p(t.laborR) + '</div>';
         M.stores.forEach(function(s){
           h += '<div class="sline" style="margin-top:6px"><b>' + s.name + '</b>　FL <b>' + p(s.fl) + '</b></div>';
