@@ -19,6 +19,8 @@
   button.primary { background: #1a73e8; color: #fff; border-color: #1a73e8; }
   button:disabled { opacity: 0.5; cursor: default; }
   button.saved { background: #e6f4ea; border-color: #81c995; color: #137333; opacity: 1; }
+  button.download { background: #137333; color: #fff; border-color: #137333; font-weight: 600; }
+  button.attention { background: #b3261e; color: #fff; border-color: #b3261e; font-weight: 700; box-shadow: 0 0 0 3px #f9dedc; }
   .msg { margin: 8px 0; min-height: 20px; }
   .msg.err { color: #b3261e; white-space: pre-wrap; }
   .msg.ok { color: #137333; }
@@ -131,6 +133,7 @@ var EXEC_URL = 'https://script.google.com/macros/s/AKfycbzHfQ7iSbmVaUKKEkLViIHfg
 var MASTERS = { kamokuList: [], bumonList: [], taxList: [] };
 var CURRENT = null;
 var LINES = [];
+var CSV_STALE = false; // CSV作成後に明細を直した状態 (古いCSVをダウンロードさせない)
 var RECEIPTS = [];
 
 function esc(s) {
@@ -168,7 +171,9 @@ function btnBusyStart() {
     LAST_BTN_AT = Date.now(); // 続けて呼ばれる通信でも同じボタンに表示を続ける
     var restore = function () {
       BTN_STATE.delete(b); b.style.background = st.bg; b.style.color = st.col;
-      if (b.textContent === '✓ できました' || b.textContent === '処理中…') { b.textContent = st.orig; b.disabled = false; }
+      if (b.textContent === '✓ できました' || b.textContent === '処理中…') {
+        b.textContent = b.dataset.label || st.orig; b.disabled = false;
+      } else if (b.id === 'finalizeBtn') { b.disabled = false; }
     };
     if (st.failed) restore();
     else { b.textContent = '✓ できました'; b.style.background = '#2e7d32'; b.style.color = '#fff'; st.timer = setTimeout(restore, 1800); }
@@ -350,6 +355,7 @@ function openReceipt(r) {
 }
 
 function loadAll(selectId) {
+  CSV_STALE = false;
   setMsg('読み込み中...');
   callApi('boot', { monthId: selectId || '' }).then(function (res) {
     MASTERS = res;
@@ -372,11 +378,12 @@ function loadAll(selectId) {
   }).catch(function (e) { setMsg(e.message, 'err'); });
 }
 
-function loadLines() {
+function loadLines(keepStale) {
+  if (keepStale !== true) CSV_STALE = false;
   var monthId = document.getElementById('monthSel').value;
-  if (!monthId) return;
+  if (!monthId) return Promise.resolve();
   setMsg('読み込み中...');
-  callApi('lines', { monthId: monthId }).then(function (res) {
+  return callApi('lines', { monthId: monthId }).then(function (res) {
     CURRENT = res.month;
     LINES = res.lines;
     render();
@@ -398,6 +405,37 @@ function render() {
   renderChips();
 }
 
+// CSV作成ボタンの隣 (同じ場所) に「CSVをダウンロード」を出す。
+// ダウンロードはDriveのファイルをそのまま落とすので、CP932のまま壊れない。
+// 明細を直してCSVが古くなったら、ダウンロードは止めて「作り直す」を目立たせる。
+function renderCsvButton(checkCount) {
+  var fb = document.getElementById('finalizeBtn');
+  var el = document.getElementById('csvLink');
+  var ready = !CSV_STALE && CURRENT && !CURRENT.csvFileId && checkCount === 0 && LINES.length > 0;
+  fb.dataset.label = CSV_STALE ? '弥生CSVを作り直す' : '弥生CSVを作成する';
+  if (!BTN_STATE.get(fb)) fb.textContent = fb.dataset.label;
+  fb.classList.toggle('attention', CSV_STALE || ready);
+  fb.classList.toggle('primary', !(CSV_STALE || ready));
+  if (!CURRENT || !CURRENT.csvFileId) { el.innerHTML = ''; return; }
+  if (CSV_STALE) {
+    el.innerHTML = '<button id="csvDownloadBtn" class="download" disabled>CSVをダウンロード（作り直し後）</button>';
+    return;
+  }
+  el.innerHTML = '<button id="csvDownloadBtn" class="download">CSVをダウンロード</button>';
+  document.getElementById('csvDownloadBtn').addEventListener('click', downloadCsv);
+}
+function downloadCsv() {
+  if (!CURRENT || !CURRENT.csvFileId || CSV_STALE) return;
+  var a = document.createElement('a');
+  a.href = 'https://drive.google.com/uc?export=download&id=' + encodeURIComponent(CURRENT.csvFileId);
+  a.download = '楽天カード仕訳_' + CURRENT.monthId + '.csv';
+  document.body.appendChild(a);
+  withBtnState(new Promise(function (res) { setTimeout(res, 600); }));
+  a.click();
+  a.remove();
+  setMsg('CSVをダウンロードしています。弥生会計の仕訳日記帳（イオンポート）で取り込んでください。', 'ok');
+}
+
 function renderChips() {
   var ok = 0, check = 0, out = 0, done = 0;
   LINES.forEach(function (L) {
@@ -411,8 +449,7 @@ function renderChips() {
     '<span class="chip check">要確認 ' + check + '件</span>' +
     '<span class="chip out">今月は対象外 ' + out + '件</span>' +
     (done ? '<span class="chip">確定済 ' + done + '件</span>' : '');
-  document.getElementById('csvLink').innerHTML = CURRENT.csvFileId
-    ? '<a href="https://drive.google.com/file/d/' + CURRENT.csvFileId + '/view" target="_blank">作成したCSVを開く</a>' : '';
+  renderCsvButton(check);
   var tb = document.getElementById('linesBody');
   tb.innerHTML = '';
   LINES.forEach(function (L, idx) { tb.appendChild(rowEl(L, idx)); });
@@ -508,6 +545,7 @@ function saveLine(idx) {
     var tr = cell ? cell.closest('tr') : null;
     if (tr) tr.className = (L.status === '要確認') ? 'check' : (L.status === '対象外' ? 'out' : '');
     if (cell) cell.innerHTML = statusHtml(L, idx);
+    if (res.csvStale) CSV_STALE = true;
     renderChips();
     var b = document.getElementById('sv_' + idx);
     if (b) {
@@ -517,7 +555,11 @@ function saveLine(idx) {
       b.classList.add('saved');
     }
     if (res.csvStale) {
-      setMsg('保存しました。作成済みのCSVは古いままなので、「弥生CSVを作成する」で作り直してください。', 'err');
+      setMsg('保存しました。次に「弥生CSVを作り直す」を押してください。作り直すまで、古いCSVはダウンロードできません。', 'err');
+      document.getElementById('finalizeBtn').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    } else if (!CURRENT.csvFileId && !LINES.some(function (x) { return x.status === '要確認'; })) {
+      setMsg('保存しました。要確認がなくなったので、「弥生CSVを作成する」を押してください。', 'ok');
+      document.getElementById('finalizeBtn').scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
   }).catch(function (e) { busy(false); setMsg(e.message, 'err'); });
 }
@@ -532,17 +574,31 @@ document.getElementById('saveMonthBtn').addEventListener('click', function () {
   };
   busy(true);
   callApi('monthInfo', p).then(function () {
-    busy(false); setMsg('保存しました。', 'ok'); loadLines();
+    busy(false);
+    if (CURRENT.status === 'CSV出力済') {
+      CSV_STALE = true;
+      loadLines(true).then(function () {
+        setMsg('保存しました。次に「弥生CSVを作り直す」を押してください。', 'err');
+        document.getElementById('finalizeBtn').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      });
+    } else {
+      setMsg('保存しました。', 'ok'); loadLines();
+    }
   }).catch(function (e) { busy(false); setMsg(e.message, 'err'); });
 });
 document.getElementById('finalizeBtn').addEventListener('click', function () {
   if (!CURRENT) return;
-  if (!confirm('弥生インポート用のCSVを作成します。よろしいですか？')) return;
+  if (!confirm(CSV_STALE ? '修正を反映して、弥生インポート用のCSVを作り直します。よろしいですか？'
+    : '弥生インポート用のCSVを作成します。よろしいですか？')) return;
   busy(true); setMsg('CSVを作成中...');
   callApi('finalize', { monthId: CURRENT.monthId }).then(function (res) {
     busy(false);
-    setMsg('CSVを作成しました（' + res.rows + '行・請求額合計 ' + yen(res.billTotal) + '円）。', 'ok');
-    loadAll(CURRENT.monthId);
+    CSV_STALE = false;
+    CURRENT.csvFileId = res.fileId;
+    CURRENT.status = 'CSV出力済';
+    LINES.forEach(function (L) { if (L.status === 'そのままOK') L.status = '確定済'; });
+    render();
+    setMsg('CSVを作成しました（' + res.rows + '行・請求額合計 ' + yen(res.billTotal) + '円）。「CSVをダウンロード」を押してください。', 'ok');
   }).catch(function (e) { busy(false); setMsg(e.message, 'err'); });
 });
 var DASH_API = 'https://script.google.com/macros/s/AKfycbwJYdFb3fwXzUbq4TAbcIyW5RnTTdo2mPnR3eQbRyVCkFBKfwfJVfay8K3sW_x9Keo/exec';
