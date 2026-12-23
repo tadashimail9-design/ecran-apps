@@ -516,6 +516,9 @@ function saveLine(idx) {
       b.dataset.state = 'saved';
       b.classList.add('saved');
     }
+    if (res.csvStale) {
+      setMsg('保存しました。作成済みのCSVは古いままなので、「弥生CSVを作成する」で作り直してください。', 'err');
+    }
   }).catch(function (e) { busy(false); setMsg(e.message, 'err'); });
 }
 
