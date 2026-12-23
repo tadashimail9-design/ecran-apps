@@ -91,7 +91,7 @@
   <button class="primary" id="finalizeBtn">弥生CSVを作成する</button>
   <button id="fillBtn">注文メールで補完する</button>
   <button id="dashBtn">経営ダッシュボードに取り込む</button>
-  <span style="font-size:13px;color:#555;">仕入高だけを利用月・税抜でダッシュボードへ取り込みます</span>
+  <span style="font-size:13px;color:#555;">仕入高は仕入高へ、消耗品費はその他経費へ、利用月・税抜でダッシュボードへ取り込みます（事務所分の消耗品費は両店へ半分ずつ）</span>
   <span id="csvLink"></span><span id="dashMsg"></span>
 </div>
 
@@ -620,7 +620,7 @@ document.getElementById('dashBtn').addEventListener('click', function () {
   callApi('dashTotals', { monthId: CURRENT.monthId }).then(function (t) {
     if (t.undecided > 0) throw new Error('科目が未定の行が ' + t.undecided + ' 件あります。先に振り分けてください');
     var yms = Object.keys(t.byYm).sort();
-    if (!yms.length) throw new Error('仕入高の行がありませんでした');
+    if (!yms.length) throw new Error('仕入高・消耗品費の行がありませんでした');
     var chain = Promise.resolve();
     var notes = [];
     yms.forEach(function (ym) {
@@ -629,8 +629,13 @@ document.getElementById('dashBtn').addEventListener('click', function () {
         // 請求月ごとに累積する (同じ利用月が請求をまたいでも前の分を消さない。再取り込みは同請求月の上書き)
         return dashCall({ action: 'seedCard', source: 'rakuten', ym: ym, stage: 'accum', partKey: CURRENT.monthId,
           kan: { amt: e.kan }, kino: { amt: e.kino } });
+      }).then(function () {
+        // 消耗品費はその他経費へ (kind='supplies'、同じ累積方式)
+        return dashCall({ action: 'seedCard', source: 'rakuten', ym: ym, stage: 'accum', kind: 'supplies', partKey: CURRENT.monthId,
+          kan: { amt: e.kanSup || 0 }, kino: { amt: e.kinoSup || 0 } });
       });
-      notes.push(ym + ' 神辺 ' + yen(e.kan) + '／木之庄 ' + yen(e.kino));
+      notes.push(ym + ' 仕入 神辺 ' + yen(e.kan) + '／木之庄 ' + yen(e.kino) +
+        '、消耗品 神辺 ' + yen(e.kanSup || 0) + '／木之庄 ' + yen(e.kinoSup || 0));
     });
     return chain.then(function () { return notes; });
   }).then(function (notes) {
@@ -652,7 +657,9 @@ function refreshDashState() {
       var e = r.card[ym] && r.card[ym].rakuten;
       var want = r.t.byYm[ym];
       return e && e.kan && e.kan.parts && e.kan.parts[CURRENT.monthId] === want.kan &&
-        e.kino && e.kino.parts && e.kino.parts[CURRENT.monthId] === want.kino;
+        e.kino && e.kino.parts && e.kino.parts[CURRENT.monthId] === want.kino &&
+        e.kan.supParts && e.kan.supParts[CURRENT.monthId] === (want.kanSup || 0) &&
+        e.kino.supParts && e.kino.supParts[CURRENT.monthId] === (want.kinoSup || 0);
     });
     if (allIn) {
       btn.textContent = 'ダッシュボード取込済み（更新もできます）';
