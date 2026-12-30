@@ -39,6 +39,14 @@
   .err { color: #b3261e; }
   .links { margin-top: 22px; text-align: center; }
   .links a { color: #5a4632; font-size: 16px; }
+  .phototitle { font-size: 16px; font-weight: 700; margin-bottom: 6px; }
+  .pagebtns { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+  .pagebtns button { font-size: 15px; padding: 8px 14px; border-radius: 10px; border: 1.5px solid #5a4632; background: #fff; color: #5a4632; cursor: pointer; }
+  .pagebtns button.sel { background: #5a4632; color: #fff; font-weight: 700; }
+  .photowrap { overflow: auto; border-radius: 10px; background: #eee; }
+  .photowrap img { display: block; width: 100%; cursor: zoom-in; }
+  .photowrap img.zoomed { width: 220%; max-width: none; cursor: zoom-out; }
+  .photohint { font-size: 13px; color: #777; margin-top: 6px; }
 </style>
 </head>
 <body>
@@ -60,6 +68,13 @@
 
   <div id="itemView" style="display:none">
     <div class="msg" id="itemTitle"></div>
+    <div class="card" id="photoCard">
+      <div class="phototitle" id="photoTitle">撮影した棚卸表の写真</div>
+      <div class="pagebtns" id="photoPageBtns"></div>
+      <div class="msg" id="photoMsg" style="padding:4px 0;">写真を読み込み中…</div>
+      <div class="photowrap"><img id="photoImg" style="display:none" alt="撮影した棚卸表"></div>
+      <div class="photohint">写真を押すと大きく表示します。もう一度押すと元に戻ります。</div>
+    </div>
     <div class="card" id="itemList"></div>
     <button class="bigbtn" id="submitBtn">保存する</button>
     <button class="bigbtn sub" id="backBtn">業者一覧にもどる</button>
@@ -166,8 +181,54 @@ function loadList() {
     .catch(function (e) { msg.innerHTML = '<span class="err">読み込めませんでした：' + esc(e.message) + '</span>'; });
 }
 
+// ===== 撮影した棚卸表の写真（修正・確認ページに表示。2026-12-30 社長指示） =====
+var photoCache = {}, photoToken = 0;
+document.getElementById('photoImg').onclick = function () { this.classList.toggle('zoomed'); };
+function loadVendorPhotos(vendor) {
+  var token = ++photoToken;
+  var msg = document.getElementById('photoMsg'), btns = document.getElementById('photoPageBtns'),
+      img = document.getElementById('photoImg');
+  document.getElementById('photoTitle').textContent = vendor + '：撮影した棚卸表の写真';
+  btns.innerHTML = ''; img.style.display = 'none'; img.classList.remove('zoomed'); img.removeAttribute('src');
+  msg.textContent = '写真を読み込み中…';
+  Promise.all([api({ action: 'getPages', store: STORE, ym: ymCode() }), api({ action: 'getReadStatus', store: STORE, ym: ymCode() })])
+    .then(function (rs) {
+      if (token !== photoToken) return;
+      var st = rs[1].status || {};
+      var pages = rs[0].pages.filter(function (p) { return p.vendor === vendor && st[p.pageId]; })
+        .sort(function (a, b) { return a.page - b.page; });
+      if (!pages.length) { msg.textContent = 'この業者の写真はまだ届いていません。'; return; }
+      msg.textContent = pages.length > 1 ? '写真は ' + pages.length + ' ページあります。ページのボタンで切り替えてください。' : '';
+      var show = function (p, btn) {
+        var all = btns.querySelectorAll('button');
+        for (var i = 0; i < all.length; i++) all[i].classList.remove('sel');
+        if (btn) btn.classList.add('sel');
+        img.classList.remove('zoomed');
+        if (photoCache[p.pageId]) { img.src = photoCache[p.pageId]; img.style.display = 'block'; return; }
+        img.style.display = 'none'; msg.textContent = p.page + 'ページ目の写真を読み込み中…';
+        api({ action: 'getPhoto', pageId: p.pageId })
+          .then(function (r) {
+            photoCache[p.pageId] = 'data:image/jpeg;base64,' + r.image;
+            if (token !== photoToken) return;
+            img.src = photoCache[p.pageId]; img.style.display = 'block';
+            msg.textContent = pages.length > 1 ? '写真は ' + pages.length + ' ページあります。ページのボタンで切り替えてください。' : '';
+          })
+          .catch(function (e) { if (token === photoToken) msg.innerHTML = '<span class="err">写真を読み込めませんでした：' + esc(e.message) + '</span>'; });
+      };
+      pages.forEach(function (p) {
+        var b = document.createElement('button');
+        b.textContent = p.pages > 1 ? p.page + 'ページ目' : '写真';
+        b.onclick = function () { show(p, b); };
+        btns.appendChild(b);
+      });
+      show(pages[0], btns.querySelector('button'));
+    })
+    .catch(function (e) { if (token === photoToken) msg.innerHTML = '<span class="err">写真を読み込めませんでした：' + esc(e.message) + '</span>'; });
+}
+
 function openVendor(vendor) {
   curVendor = vendor;
+  loadVendorPhotos(vendor);
   var msg = document.getElementById('itemMsg'); msg.textContent = '';
   document.getElementById('itemTitle').textContent = vendor + '：写真と数字を見比べてください。合っているものはそのまま、違うものは直して、最後に「保存する」を押してください。';
   api({ action: 'getReview', store: STORE, ym: ymCode(), vendor: vendor })

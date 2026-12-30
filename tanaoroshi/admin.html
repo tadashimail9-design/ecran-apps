@@ -40,6 +40,12 @@
   .big { font-size: 22px; font-weight: 700; }
   .thumb { width: 150px; height: 200px; object-fit: cover; border-radius: 8px; border: 2px solid #ddd; cursor: pointer; background: #eee; }
   .thumb.sel { border-color: #5a4632; }
+  .pagebtns { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+  .pagebtns button { background: #fff; color: #5a4632; }
+  .pagebtns button.sel { background: #5a4632; color: #fff; font-weight: 700; }
+  .photowrap { overflow: auto; border-radius: 10px; background: #eee; }
+  .photowrap img { display: block; width: 100%; cursor: zoom-in; }
+  .photowrap img.zoomed { width: 220%; max-width: none; cursor: zoom-out; }
   .vtable td.vstate { white-space: nowrap; }
   a.btnlink { display: inline-block; font-size: 13px; padding: 5px 10px; border-radius: 9px; border: 1px solid #5a4632; background: #fff; color: #5a4632; text-decoration: none; }
   .closebtns { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -105,6 +111,13 @@
         <select id="detStoreSel"><option value="kannabe">神辺店</option><option value="kinoshou">木之庄店</option></select>
         <select id="detVendorSel"></select>
         <button class="sub" id="detOpenBtn">明細を開く</button>
+      </div>
+      <div id="detPhotoBox" style="display:none; margin-bottom:12px;">
+        <b id="detPhotoTitle" style="font-size:16px;">撮影した棚卸表の写真</b>
+        <div class="msg" id="detPhotoMsg" style="padding:4px 0;"></div>
+        <div class="pagebtns" id="detPhotoPageBtns"></div>
+        <div class="photowrap"><img id="detPhotoImg" style="display:none" alt="撮影した棚卸表"></div>
+        <div style="font-size:13px; color:#777; margin-top:6px;">写真を押すと大きく表示します。もう一度押すと元に戻ります。</div>
       </div>
       <div style="overflow-x:auto;">
       <table id="detTable">
@@ -226,7 +239,7 @@ function api(body) {
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 function ymStr() { return String(Math.floor(ym / 100)) + '年' + (ym % 100) + '月分'; }
 function ymCode() { return String(ym); }
-function shiftMonth(d) { var y = Math.floor(ym / 100), m = ym % 100 + d; if (m < 1) { y--; m = 12; } if (m > 12) { y++; m = 1; } ym = y * 100 + m; loadStatus(); loadHealth(); loadDetVendors(); }
+function shiftMonth(d) { var y = Math.floor(ym / 100), m = ym % 100 + d; if (m < 1) { y--; m = 12; } if (m > 12) { y++; m = 1; } ym = y * 100 + m; detPhotoKey = ''; document.getElementById('detPhotoBox').style.display = 'none'; loadStatus(); loadHealth(); loadDetVendors(); }
 document.getElementById('prevM').onclick = function () { shiftMonth(-1); };
 document.getElementById('nextM').onclick = function () { shiftMonth(1); };
 
@@ -635,11 +648,62 @@ function loadDetVendors() {
     sel.innerHTML = r.vendors.map(function (v) { return '<option' + (v.vendor === cur ? ' selected' : '') + '>' + esc(v.vendor) + '</option>'; }).join('');
   }).catch(function () {});
 }
+// ===== 明細修正欄に撮影した棚卸表の写真を表示（2026-12-30 社長指示） =====
+var detPhotoCache = {}, detPhotoToken = 0, detPhotoKey = '';
+document.getElementById('detPhotoImg').onclick = function () { this.classList.toggle('zoomed'); };
+function loadDetPhotos(store, vendor) {
+  var key = store + '|' + ymCode() + '|' + vendor;
+  if (key === detPhotoKey) return; // 同じ業者の開き直し（保存後など）は写真を読み直さない
+  detPhotoKey = key;
+  var token = ++detPhotoToken;
+  var box = document.getElementById('detPhotoBox'), msg = document.getElementById('detPhotoMsg'),
+      btns = document.getElementById('detPhotoPageBtns'), img = document.getElementById('detPhotoImg');
+  box.style.display = 'block';
+  document.getElementById('detPhotoTitle').textContent =
+    (store === 'kinoshou' ? '木之庄店' : '神辺店') + '／' + vendor + '：撮影した棚卸表の写真（' + ymStr() + '）';
+  btns.innerHTML = ''; img.style.display = 'none'; img.classList.remove('zoomed'); img.removeAttribute('src');
+  msg.textContent = '写真を読み込み中…';
+  Promise.all([api({ action: 'getPages', store: store, ym: ymCode() }), api({ action: 'getReadStatus', store: store, ym: ymCode() })])
+    .then(function (rs) {
+      if (token !== detPhotoToken) return;
+      var st = rs[1].status || {};
+      var pages = rs[0].pages.filter(function (p) { return p.vendor === vendor && st[p.pageId]; })
+        .sort(function (a, b) { return a.page - b.page; });
+      if (!pages.length) { msg.textContent = 'この業者の写真はまだ届いていません。'; return; }
+      msg.textContent = pages.length > 1 ? '写真は ' + pages.length + ' ページあります。ページのボタンで切り替えてください。' : '';
+      var show = function (p, btn) {
+        var all = btns.querySelectorAll('button');
+        for (var i = 0; i < all.length; i++) all[i].classList.remove('sel');
+        if (btn) btn.classList.add('sel');
+        img.classList.remove('zoomed');
+        if (detPhotoCache[p.pageId]) { img.src = detPhotoCache[p.pageId]; img.style.display = 'block'; return; }
+        img.style.display = 'none'; msg.textContent = p.page + 'ページ目の写真を読み込み中…';
+        api({ action: 'getPhoto', pageId: p.pageId })
+          .then(function (r) {
+            detPhotoCache[p.pageId] = 'data:image/jpeg;base64,' + r.image;
+            if (token !== detPhotoToken) return;
+            img.src = detPhotoCache[p.pageId]; img.style.display = 'block';
+            msg.textContent = pages.length > 1 ? '写真は ' + pages.length + ' ページあります。ページのボタンで切り替えてください。' : '';
+          })
+          .catch(function (e) { if (token === detPhotoToken) msg.innerHTML = '<span class="err">写真を読み込めませんでした：' + esc(e.message) + '</span>'; });
+      };
+      pages.forEach(function (p) {
+        var b = document.createElement('button');
+        b.className = 'small';
+        b.textContent = p.pages > 1 ? p.page + 'ページ目' : '写真';
+        b.onclick = function () { show(p, b); };
+        btns.appendChild(b);
+      });
+      show(pages[0], btns.querySelector('button'));
+    })
+    .catch(function (e) { if (token === detPhotoToken) msg.innerHTML = '<span class="err">写真を読み込めませんでした：' + esc(e.message) + '</span>'; });
+}
 function openDet() {
   var store = document.getElementById('detStoreSel').value;
   var vendor = document.getElementById('detVendorSel').value;
   var msg = document.getElementById('detMsg');
   if (!vendor) { msg.textContent = '業者がありません。'; return; }
+  loadDetPhotos(store, vendor);
   msg.textContent = '読み込み中…';
   api({ action: 'adminGetDetails', store: store, ym: ymCode(), vendor: vendor }).then(function (r) {
     detItems = r.items;
